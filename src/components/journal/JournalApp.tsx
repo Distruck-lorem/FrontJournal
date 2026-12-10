@@ -35,6 +35,7 @@ import type {
   JournalTrade,
 } from "@/types/journal";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { LiquidSelect } from "@/components/ui/LiquidSelect";
 import { DashboardTab } from "./DashboardTab";
 import { CalendarTab } from "./CalendarTab";
 import { TradesTab } from "./TradesTab";
@@ -485,7 +486,7 @@ export function JournalApp({
           <Loader2 className="h-6 w-6 animate-spin text-white" />
         </div>
         <span className="text-sm font-semibold text-[var(--ink-secondary)]">
-          Menghubungkan ke Neon Liquid Workspace...
+          Memuat FrontJournal...
         </span>
       </div>
     );
@@ -581,21 +582,24 @@ export function JournalApp({
 
             {/* Row 2 on Mobile/Tablet (Right side on Desktop): Account Switcher + Edit Rules + Desktop Actions */}
             <div className="flex items-center gap-2 w-full lg:w-auto">
-              <select
-                aria-label="Pilih akun trading"
+              <LiquidSelect
+                ariaLabel="Pilih akun trading"
                 value={selectedAccountId}
-                onChange={(e) => setSelectedAccountId(e.target.value)}
-                className="liquid-pill h-9 px-3.5 rounded-full text-xs font-semibold flex-1 lg:flex-initial lg:max-w-52 min-w-0 cursor-pointer [&>option]:bg-[var(--option-bg)] [&>option]:text-[var(--option-ink)]"
-              >
-                {data.accounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.name}
-                  </option>
-                ))}
-                {data.accounts.length > 1 && (
-                  <option value="ALL">Semua Akun Digabung</option>
-                )}
-              </select>
+                onChange={setSelectedAccountId}
+                className="flex-1 lg:flex-initial lg:w-52 min-w-0"
+                triggerClassName="liquid-pill h-9 px-3.5 rounded-full text-xs font-semibold"
+                menuMinWidth={220}
+                options={[
+                  ...data.accounts.map((acc) => ({
+                    value: acc.id,
+                    label: acc.name,
+                    sublabel: acc.firmName || undefined,
+                  })),
+                  ...(data.accounts.length > 1
+                    ? [{ value: "ALL", label: "Semua Akun Digabung" }]
+                    : []),
+                ]}
+              />
 
               {activeAccount && (
                 <button

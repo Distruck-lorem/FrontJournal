@@ -19,8 +19,8 @@ export default function OfflinePage() {
             Koneksi Internet Terputus
           </h1>
           <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-            Jurnal trading dan data Neon Cloud membutuhkan koneksi internet
-            aktif. Periksa WiFi atau data selulermu lalu muat ulang.
+            Koneksi internet dibutuhkan untuk menyinkronkan data jurnal
+            trading. Periksa WiFi atau data selulermu lalu muat ulang.
           </p>
         </div>
 

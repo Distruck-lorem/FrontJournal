@@ -8,6 +8,7 @@ import type {
   JournalTrade,
 } from "@/types/journal";
 import { formatUsd } from "./formatters";
+import { LiquidSelect } from "@/components/ui/LiquidSelect";
 
 interface PlaybooksPsychologyTabProps {
   playbooks: JournalPlaybook[];
@@ -281,101 +282,100 @@ export function PlaybooksPsychologyTab({
         </form>
       </div>
 
-      {/* Layered Psychology & Tag Matrix */}
+      {/* Psychology & Tag Matrix (Clean Single Liquid Glass Card) */}
       <div className="lg:col-span-5 space-y-6">
-        <div className="liquid-stacked">
-          <div className="liquid-glass p-6 sm:p-7">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="liquid-glass-subtle h-10 w-10 rounded-xl! flex items-center justify-center text-[var(--accent-cobalt)]">
-                <Brain className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
-                  Dampak Psikologi & Tag
-                </h2>
-                <p className="text-xs text-[var(--ink-secondary)]">
-                  Korelasi emosi & kesalahan terhadap Net PnL
-                </p>
-              </div>
+        <div className="liquid-glass p-5 sm:p-7">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="liquid-glass-subtle h-10 w-10 rounded-xl! flex items-center justify-center shrink-0 text-[var(--accent-cobalt)]">
+              <Brain className="h-5 w-5" />
             </div>
+            <div className="min-w-0">
+              <h2 className="text-base font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
+                Dampak Psikologi & Tag
+              </h2>
+              <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
+                Korelasi emosi & kesalahan terhadap Net PnL
+              </p>
+            </div>
+          </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 mb-3">
-              {[
-                ["ALL", "Semua"],
-                ["mistake", "Mistake"],
-                ["psychology", "Psikologi"],
-                ["confluence", "Confluence"],
-              ].map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setTagFilter(val)}
-                  className={`px-3.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
-                    tagFilter === val
-                      ? "liquid-cta"
-                      : "liquid-pill text-[var(--ink-secondary)]"
-                  }`}
+          <div className="grid grid-cols-4 gap-1.5 mb-4 p-1 rounded-2xl liquid-glass-subtle">
+            {[
+              ["ALL", "Semua"],
+              ["mistake", "Mistake"],
+              ["psychology", "Psikologi"],
+              ["confluence", "Confluence"],
+            ].map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setTagFilter(val)}
+                className={`py-1.5 px-1.5 rounded-xl text-[11px] font-semibold text-center truncate transition cursor-pointer ${
+                  tagFilter === val
+                    ? "bg-white text-slate-950 shadow-sm"
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+            {filteredTags.map((tag) => {
+              const st = tagStats.get(tag.id) ?? { count: 0, netPnl: 0 };
+              return (
+                <div
+                  key={tag.id}
+                  className="liquid-glass-subtle px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-[var(--glass-bg-hover)]"
                 >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
-              {filteredTags.map((tag) => {
-                const st = tagStats.get(tag.id) ?? { count: 0, netPnl: 0 };
-                return (
-                  <div
-                    key={tag.id}
-                    className="liquid-glass-subtle p-3.5 flex items-center justify-between hover:bg-[var(--glass-bg-hover)]"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className="h-3 w-3 rounded-full shrink-0"
-                        style={{ backgroundColor: tag.color }}
-                      />
-                      <div>
-                        <div className="text-xs font-bold text-[var(--ink-primary)]">
-                          {tag.label}
-                        </div>
-                        <div className="text-[10px] uppercase font-medium text-[var(--ink-muted)]">
-                          {tag.category} • {st.count} trade
-                        </div>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: tag.color }}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[var(--ink-primary)] truncate">
+                        {tag.label}
+                      </div>
+                      <div className="text-[10px] uppercase tracking-wide font-medium text-[var(--ink-muted)] mt-0.5">
+                        {tag.category} • {st.count} trade
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-3">
-                      <span
-                        className="text-xs font-mono tabular-nums font-bold"
-                        style={{
-                          color:
-                            st.netPnl > 0
-                              ? "var(--pnl-pos)"
-                              : st.netPnl < 0
-                              ? "var(--pnl-neg)"
-                              : "var(--ink-muted)",
-                        }}
-                      >
-                        {formatUsd(st.netPnl, true)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteTag(tag.id)}
-                        className="text-[var(--ink-muted)] hover:text-rose-400 transition cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
                   </div>
-                );
-              })}
-            </div>
+
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span
+                      className="text-xs font-mono tabular-nums font-bold"
+                      style={{
+                        color:
+                          st.netPnl > 0
+                            ? "var(--pnl-pos)"
+                            : st.netPnl < 0
+                            ? "var(--pnl-neg)"
+                            : "var(--ink-muted)",
+                      }}
+                    >
+                      {formatUsd(st.netPnl, true)}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Hapus tag ${tag.label}`}
+                      onClick={() => void handleDeleteTag(tag.id)}
+                      className="h-7 w-7 rounded-full liquid-pill inline-flex items-center justify-center text-[var(--ink-muted)] hover:text-rose-400 transition cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
         <form
           onSubmit={handleCreateTag}
-          className="liquid-glass p-6 sm:p-7 space-y-3.5"
+          className="liquid-glass p-5 sm:p-7 space-y-3.5"
         >
           <h3 className="text-sm font-bold text-[var(--ink-primary)]">
             + Buat Tag Baru
@@ -389,21 +389,22 @@ export function PlaybooksPsychologyTab({
               onChange={(e) => setTagLabel(e.target.value)}
               className="liquid-input px-4 py-2.5 rounded-2xl text-xs placeholder:text-[var(--ink-muted)]"
             />
-            <select
+            <LiquidSelect
+              ariaLabel="Kategori tag"
               value={tagCategory}
-              onChange={(e) => {
-                const cat = e.target.value;
+              onChange={(cat) => {
                 setTagCategory(cat);
                 if (cat === "mistake") setTagColor("#ef4444");
                 else if (cat === "psychology") setTagColor("#10b981");
                 else setTagColor("#3b82f6");
               }}
-              className="liquid-input px-4 py-2.5 rounded-2xl text-xs"
-            >
-              <option value="mistake">Mistake (Kesalahan)</option>
-              <option value="psychology">Psychology (Emosi)</option>
-              <option value="confluence">Confluence (Teknikal)</option>
-            </select>
+              triggerClassName="liquid-input px-4 py-2.5 rounded-2xl text-xs font-semibold"
+              options={[
+                { value: "mistake", label: "Mistake (Kesalahan)" },
+                { value: "psychology", label: "Psychology (Emosi)" },
+                { value: "confluence", label: "Confluence (Teknikal)" },
+              ]}
+            />
           </div>
           <button
             type="submit"

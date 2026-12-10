@@ -372,43 +372,38 @@ body {
     0 28px 64px -12px rgba(0, 0, 0, 0.5);
 }
 
-/* Layered & Stacked Liquid Glass Cards */
+/* Layered & Stacked Liquid Glass Cards (clean subtle elevation without ghost inner lines) */
 .liquid-stacked {
   position: relative;
-}
-
-.liquid-stacked::before,
-.liquid-stacked::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  border-radius: 30px;
-  pointer-events: none;
-  border: 1px solid var(--glass-border-subtle);
-}
-
-.liquid-stacked::before {
-  transform: translateY(10px) scale(0.96);
-  background: var(--glass-bg-subtle);
-  backdrop-filter: blur(16px);
-  opacity: 0.72;
-  z-index: 0;
-}
-
-.liquid-stacked::after {
-  transform: translateY(18px) scale(0.92);
-  background: var(--glass-bg-subtle);
-  backdrop-filter: blur(24px);
-  opacity: 0.42;
-  z-index: -1;
 }
 
 .liquid-stacked > * {
   position: relative;
   z-index: 1;
+}
+
+/* Custom LiquidSelect Popover Menu */
+.liquid-dropdown-menu {
+  background: var(--glass-modal-bg);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 1px 0 var(--glass-rim-top),
+    0 20px 44px -10px rgba(0, 0, 0, 0.55);
+}
+
+/* Clean custom chevron for any remaining native select elements */
+select.liquid-input,
+select.liquid-pill {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 14px 14px;
 }
 
 /* Signature 3D Liquid Specular Orb */

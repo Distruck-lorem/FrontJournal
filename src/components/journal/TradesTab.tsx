@@ -17,6 +17,7 @@ import type {
   JournalTrade,
 } from "@/types/journal";
 import { formatNyTime, formatPoints, formatR, formatUsd } from "./formatters";
+import { LiquidSelect } from "@/components/ui/LiquidSelect";
 
 interface TradesTabProps {
   trades: JournalTrade[];
@@ -98,29 +99,37 @@ export function TradesTab({
           </div>
 
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-            <select
+            <LiquidSelect
+              ariaLabel="Filter arah posisi"
               value={directionFilter}
-              onChange={(e) => setDirectionFilter(e.target.value)}
-              className="liquid-pill px-3.5 sm:px-4 py-2 rounded-full text-xs font-semibold cursor-pointer [&>option]:bg-[var(--option-bg)] [&>option]:text-[var(--option-ink)]"
-            >
-              <option value="ALL">Long & Short</option>
-              <option value="LONG">LONG</option>
-              <option value="SHORT">SHORT</option>
-            </select>
+              onChange={setDirectionFilter}
+              className="w-full sm:w-36"
+              triggerClassName="liquid-pill px-3.5 py-2 rounded-full text-xs font-semibold"
+              menuMinWidth={150}
+              options={[
+                { value: "ALL", label: "Long & Short" },
+                { value: "LONG", label: "LONG" },
+                { value: "SHORT", label: "SHORT" },
+              ]}
+            />
 
-            <select
+            <LiquidSelect
+              ariaLabel="Filter sesi New York"
               value={sessionFilter}
-              onChange={(e) => setSessionFilter(e.target.value)}
-              className="liquid-pill px-3.5 sm:px-4 py-2 rounded-full text-xs font-semibold cursor-pointer [&>option]:bg-[var(--option-bg)] [&>option]:text-[var(--option-ink)]"
-            >
-              <option value="ALL">Semua Sesi NY</option>
-              <option value="NY_AM">NY AM Open</option>
-              <option value="NY_PRE">NY Pre-Market</option>
-              <option value="NY_PM">NY PM</option>
-              <option value="NY_LUNCH">NY Lunch</option>
-              <option value="LONDON">London</option>
-              <option value="ASIA">Asia</option>
-            </select>
+              onChange={setSessionFilter}
+              className="w-full sm:w-44"
+              triggerClassName="liquid-pill px-3.5 py-2 rounded-full text-xs font-semibold"
+              menuMinWidth={176}
+              options={[
+                { value: "ALL", label: "Semua Sesi NY" },
+                { value: "NY_AM", label: "NY AM Open" },
+                { value: "NY_PRE", label: "NY Pre-Market" },
+                { value: "NY_PM", label: "NY PM" },
+                { value: "NY_LUNCH", label: "NY Lunch" },
+                { value: "LONDON", label: "London" },
+                { value: "ASIA", label: "Asia" },
+              ]}
+            />
 
             <button
               type="button"

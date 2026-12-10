@@ -109,7 +109,7 @@ export default async function LandingPage() {
             <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-bold tracking-[-0.03em] leading-[1.08] text-[var(--ink-primary)]">
               Jurnal Trading{" "}
               <span className="italic text-[var(--accent-primary)]">
-                Liquid Glass
+                Presisi
               </span>{" "}
               untuk Trader NASDAQ Futures.
             </h1>
@@ -117,7 +117,7 @@ export default async function LandingPage() {
             <p className="mt-5 text-base sm:text-lg text-[var(--ink-secondary)] leading-relaxed max-w-xl">
               Pantau performa New York Open, atur sendiri aturan Consistency &
               Loss Breach prop firm-mu secara bebas, dan simpan screenshot setup
-              dalam ruang kerja optik berpresisi tinggi.
+              dalam satu workspace bersih.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
@@ -195,8 +195,8 @@ export default async function LandingPage() {
                 <div className="flex items-center gap-2.5 text-xs text-[var(--ink-secondary)] pt-1">
                   <ImagePlus className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
                   <span>
-                    Paste screenshot TradingView (Ctrl+V) langsung ke Neon
-                    Object Storage.
+                    Paste screenshot TradingView (Ctrl+V) langsung ke dalam
+                    riwayat trade.
                   </span>
                 </div>
               </div>
@@ -240,7 +240,7 @@ export default async function LandingPage() {
             <div className="liquid-orb h-14 w-14 shrink-0 hidden sm:block" />
             <div>
               <div className="text-xs font-mono uppercase tracking-wider text-teal-200/85">
-                Dark & Light Liquid Glass • Neon Cloud Singapore
+                FrontJournal • NASDAQ Futures
               </div>
               <h2 className="text-2xl font-bold tracking-[-0.02em] text-white mt-1">
                 Bawa konsistensi trading{" "}

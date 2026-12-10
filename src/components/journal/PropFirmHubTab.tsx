@@ -42,6 +42,7 @@ import {
   type PropTxType,
 } from "@/lib/prop-hub";
 import type { JournalAccount, JournalTrade } from "@/types/journal";
+import { LiquidSelect } from "@/components/ui/LiquidSelect";
 import { formatIdr, formatUsd } from "./formatters";
 
 interface PropFirmHubTabProps {
@@ -724,12 +725,22 @@ export function PropFirmHubTab({
                     strokeDasharray="4 4"
                   />
                   <Tooltip
+                    cursor={{ fill: "rgba(148, 163, 184, 0.1)" }}
                     contentStyle={{
                       background: "var(--glass-modal-bg)",
                       border: "1px solid var(--glass-border)",
-                      borderRadius: "16px",
+                      borderRadius: "14px",
                       fontSize: "12px",
                       color: "var(--ink-primary)",
+                      boxShadow: "0 16px 36px -6px rgba(0,0,0,0.45)",
+                    }}
+                    labelStyle={{
+                      color: "var(--ink-primary)",
+                      fontWeight: 700,
+                      marginBottom: 4,
+                    }}
+                    itemStyle={{
+                      fontWeight: 700,
                     }}
                     formatter={(value, name) => {
                       const num = Number(value) || 0;
@@ -939,26 +950,27 @@ export function PropFirmHubTab({
                         </div>
                       </div>
 
-                      <select
-                        aria-label={`Status lifecycle ${account.name}`}
+                      <LiquidSelect
+                        ariaLabel={`Status lifecycle ${account.name}`}
                         disabled={busy}
                         value={row.lifecycleStatus}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           void handleUpdateAccountLifecycle(
                             account,
-                            e.target.value as AccountLifecycleStatus
+                            val as AccountLifecycleStatus
                           )
                         }
-                        className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-mono font-bold border cursor-pointer [&>option]:bg-slate-900 [&>option]:text-white ${lifecycleBadgeClasses(
+                        align="right"
+                        menuMinWidth={160}
+                        className="shrink-0"
+                        triggerClassName={`whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-mono font-bold border ${lifecycleBadgeClasses(
                           row.lifecycleStatus
                         )}`}
-                      >
-                        {LIFECYCLE_OPTIONS.map((st) => (
-                          <option key={st} value={st}>
-                            {LIFECYCLE_STATUS_META[st].shortLabel}
-                          </option>
-                        ))}
-                      </select>
+                        options={LIFECYCLE_OPTIONS.map((st) => ({
+                          value: st,
+                          label: LIFECYCLE_STATUS_META[st].shortLabel,
+                        }))}
+                      />
                     </div>
 
                     {/* Rule Progress Bar (Profit Target or Drawdown Buffer) */}
@@ -1106,23 +1118,20 @@ export function PropFirmHubTab({
               </button>
             ))}
 
-            <div className="relative inline-flex items-center">
-              <Filter className="h-3.5 w-3.5 text-[var(--ink-muted)] absolute left-3 pointer-events-none" />
-              <select
-                aria-label="Filter berdasarkan akun"
-                value={ledgerAccountFilter}
-                onChange={(e) => setLedgerAccountFilter(e.target.value)}
-                className="liquid-input pl-8 pr-3 py-1.5 rounded-full text-xs font-medium cursor-pointer"
-              >
-                <option value="ALL">Semua Akun</option>
-                <option value="UNLINKED">Tanpa Akun / Akun Lama</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <LiquidSelect
+              ariaLabel="Filter berdasarkan akun"
+              value={ledgerAccountFilter}
+              onChange={setLedgerAccountFilter}
+              className="w-full sm:w-44"
+              triggerClassName="liquid-input px-3 py-1.5 rounded-full text-xs font-medium"
+              menuMinWidth={190}
+              icon={<Filter className="h-3.5 w-3.5 text-[var(--ink-muted)]" />}
+              options={[
+                { value: "ALL", label: "Semua Akun" },
+                { value: "UNLINKED", label: "Tanpa Akun / Akun Lama" },
+                ...accounts.map((a) => ({ value: a.id, label: a.name })),
+              ]}
+            />
 
             <input
               type="text"
@@ -1201,25 +1210,27 @@ export function PropFirmHubTab({
 
                   <div className="flex items-center justify-between pt-2 border-t border-[var(--glass-border-subtle)]">
                     {isPayout ? (
-                      <select
-                        aria-label="Ubah status payout"
+                      <LiquidSelect
+                        ariaLabel="Ubah status payout"
                         disabled={busy}
                         value={tx.status}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           void handleUpdatePayoutStatus(
                             tx.id,
-                            e.target.value as PropTxStatus
+                            val as PropTxStatus
                           )
                         }
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold border cursor-pointer [&>option]:bg-[var(--option-bg)] [&>option]:text-[var(--option-ink)] ${txStatusClasses(
+                        menuMinWidth={148}
+                        triggerClassName={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold border ${txStatusClasses(
                           tx.status
                         )}`}
-                      >
-                        <option value="REQUESTED">Diajukan</option>
-                        <option value="APPROVED">Disetujui</option>
-                        <option value="PAID">Sudah Cair</option>
-                        <option value="DENIED">Ditolak</option>
-                      </select>
+                        options={[
+                          { value: "REQUESTED", label: "Diajukan" },
+                          { value: "APPROVED", label: "Disetujui" },
+                          { value: "PAID", label: "Sudah Cair" },
+                          { value: "DENIED", label: "Ditolak" },
+                        ]}
+                      />
                     ) : (
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold border ${txStatusClasses(
@@ -1309,25 +1320,27 @@ export function PropFirmHubTab({
                       </td>
                       <td className="py-3.5 px-4">
                         {isPayout ? (
-                          <select
-                            aria-label="Ubah status payout"
+                          <LiquidSelect
+                            ariaLabel="Ubah status payout"
                             disabled={busy}
                             value={tx.status}
-                            onChange={(e) =>
+                            onChange={(val) =>
                               void handleUpdatePayoutStatus(
                                 tx.id,
-                                e.target.value as PropTxStatus
+                                val as PropTxStatus
                               )
                             }
-                            className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold border cursor-pointer [&>option]:bg-[var(--option-bg)] [&>option]:text-[var(--option-ink)] ${txStatusClasses(
+                            menuMinWidth={148}
+                            triggerClassName={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold border ${txStatusClasses(
                               tx.status
                             )}`}
-                          >
-                            <option value="REQUESTED">Diajukan</option>
-                            <option value="APPROVED">Disetujui</option>
-                            <option value="PAID">Sudah Cair</option>
-                            <option value="DENIED">Ditolak</option>
-                          </select>
+                            options={[
+                              { value: "REQUESTED", label: "Diajukan" },
+                              { value: "APPROVED", label: "Disetujui" },
+                              { value: "PAID", label: "Sudah Cair" },
+                              { value: "DENIED", label: "Ditolak" },
+                            ]}
+                          />
                         ) : (
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold border ${txStatusClasses(

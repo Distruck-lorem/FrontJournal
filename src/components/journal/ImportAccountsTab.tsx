@@ -18,6 +18,7 @@ import {
 } from "@/lib/csv-importers";
 import type { JournalAccount } from "@/types/journal";
 import { formatUsd } from "./formatters";
+import { LiquidSelect } from "@/components/ui/LiquidSelect";
 
 interface ImportAccountsTabProps {
   accounts: JournalAccount[];
@@ -162,17 +163,16 @@ export function ImportAccountsTab({
           <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
             Impor ke Akun Trading
           </label>
-          <select
+          <LiquidSelect
+            ariaLabel="Impor ke Akun Trading"
             value={targetAccountId}
-            onChange={(e) => setTargetAccountId(e.target.value)}
-            className="liquid-input w-full px-4 py-2.5 rounded-2xl text-xs font-semibold"
-          >
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
+            onChange={setTargetAccountId}
+            triggerClassName="liquid-input px-4 py-2.5 rounded-2xl text-xs font-semibold"
+            options={accounts.map((a) => ({
+              value: a.id,
+              label: a.name,
+            }))}
+          />
         </div>
 
         <div>

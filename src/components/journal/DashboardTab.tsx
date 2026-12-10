@@ -82,16 +82,25 @@ export function DashboardTab({
   const barNegColor = isDark ? "#fb7185" : "#e11d48";
   const tooltipStyle = {
     backgroundColor: isDark
-      ? "rgba(10, 22, 34, 0.88)"
-      : "rgba(255, 255, 255, 0.88)",
+      ? "rgba(9, 17, 30, 0.96)"
+      : "rgba(255, 255, 255, 0.96)",
     backdropFilter: "blur(16px)",
-    borderColor: isDark
-      ? "rgba(255, 255, 255, 0.22)"
-      : "rgba(15, 23, 42, 0.12)",
-    borderRadius: "18px",
-    boxShadow: "0 14px 32px -6px rgba(0, 0, 0, 0.28)",
+    border: isDark
+      ? "1px solid rgba(255, 255, 255, 0.16)"
+      : "1px solid rgba(15, 23, 42, 0.12)",
+    borderRadius: "14px",
+    boxShadow: "0 16px 36px -6px rgba(0, 0, 0, 0.45)",
     fontSize: "12px",
-    color: isDark ? "#FFFFFF" : "#0F172A",
+    color: isDark ? "#F8FAFC" : "#0F172A",
+  };
+  const tooltipLabelStyle = {
+    color: isDark ? "#F8FAFC" : "#0F172A",
+    fontWeight: 700,
+    marginBottom: 4,
+  };
+  const tooltipItemStyle = {
+    color: isDark ? "#2DD4BF" : "#0F766E",
+    fontWeight: 700,
   };
 
   return (
@@ -109,7 +118,7 @@ export function DashboardTab({
               <p className="text-sm text-[var(--ink-secondary)] mt-1 max-w-2xl">
                 Belum ada transaksi di akun ini. Catat trade pertamamu, import
                 CSV dari broker, atau muat 6 contoh transaksi MNQ/NQ untuk
-                melihat seluruh analitik & kalender optik bekerja.
+                melihat seluruh analitik & kalender PnL bekerja.
               </p>
             </div>
           </div>
@@ -636,7 +645,14 @@ export function DashboardTab({
                   tickFormatter={(v) => `$${Number(v).toLocaleString()}`}
                 />
                 <Tooltip
+                  cursor={{
+                    stroke: chartStroke,
+                    strokeOpacity: 0.45,
+                    strokeDasharray: "4 4",
+                  }}
                   contentStyle={tooltipStyle}
+                  labelStyle={tooltipLabelStyle}
+                  itemStyle={tooltipItemStyle}
                   formatter={(val) => [
                     formatUsd(Number(val)),
                     "Saldo Ekuitas",
@@ -700,122 +716,58 @@ export function DashboardTab({
         </div>
       </div>
 
-      {/* Day of Week & Layered Cost of Mistakes Card */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 pb-4">
-        <div className="lg:col-span-2 liquid-glass p-6 sm:p-7">
-          <h3 className="text-base font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
-            Net PnL Berdasarkan Hari (Senin – Jumat)
-          </h3>
-          <p className="text-xs text-[var(--ink-secondary)] mt-0.5 mb-4">
-            Identifikasi hari paling konsisten & hari rawan overtrading
-          </p>
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={summary.dayOfWeekBreakdown}>
-                <CartesianGrid
-                  strokeDasharray="4 4"
-                  stroke={chartGrid}
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="day"
-                  stroke="transparent"
-                  tick={{ fill: chartTick, fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  stroke="transparent"
-                  tick={{ fill: chartTick, fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => `$${v}`}
-                />
-                <Tooltip
-                  contentStyle={tooltipStyle}
-                  formatter={(val) => [formatUsd(Number(val), true), "Net PnL"]}
-                />
-                <Bar dataKey="netPnl" radius={[10, 10, 4, 4]}>
-                  {summary.dayOfWeekBreakdown.map((entry) => (
-                    <Cell
-                      key={entry.day}
-                      fill={entry.netPnl >= 0 ? barPosColor : barNegColor}
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="liquid-stacked">
-          <div className="liquid-glass p-6 sm:p-7 h-full flex flex-col justify-between">
-            <div>
-              <div
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold uppercase tracking-wider"
-                style={{
-                  background: "var(--warn-bg)",
-                  borderColor: "var(--warn-border)",
-                  color: "var(--warn-text)",
+      {/* Day of Week Performance (Full-Width Clean Card) */}
+      <div className="liquid-glass p-6 sm:p-7">
+        <h3 className="text-base font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
+          Net PnL Berdasarkan Hari (Senin – Jumat)
+        </h3>
+        <p className="text-xs text-[var(--ink-secondary)] mt-0.5 mb-4">
+          Identifikasi hari paling konsisten & hari rawan overtrading
+        </p>
+        <div className="h-60 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={summary.dayOfWeekBreakdown}>
+              <CartesianGrid
+                strokeDasharray="4 4"
+                stroke={chartGrid}
+                vertical={false}
+              />
+              <XAxis
+                dataKey="day"
+                stroke="transparent"
+                tick={{ fill: chartTick, fontSize: 12 }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <YAxis
+                stroke="transparent"
+                tick={{ fill: chartTick, fontSize: 11 }}
+                axisLine={false}
+                tickLine={false}
+                tickFormatter={(v) => `$${v}`}
+              />
+              <Tooltip
+                cursor={{
+                  fill: isDark
+                    ? "rgba(255, 255, 255, 0.06)"
+                    : "rgba(15, 23, 42, 0.05)",
+                  radius: 10,
                 }}
-              >
-                <AlertTriangle className="h-3.5 w-3.5" />
-                Audit Kedisiplinan
-              </div>
-              <h3 className="text-lg font-bold tracking-[-0.02em] text-[var(--ink-primary)] mt-3">
-                Biaya Kesalahan{" "}
-                <span className="italic" style={{ color: "var(--pnl-neg)" }}>
-                  Emosi
-                </span>
-              </h3>
-              <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">
-                Total kerugian dari trade yang melanggar trading plan atau
-                memiliki tag kesalahan (FOMO, Revenge, Geser SL).
-              </p>
-
-              <div
-                className="mt-5 p-4 rounded-2xl border"
-                style={{
-                  background: "var(--pnl-neg-bg)",
-                  borderColor: "var(--pnl-neg-border)",
-                }}
-              >
-                <div
-                  className="text-xs font-semibold"
-                  style={{ color: "var(--pnl-neg)" }}
-                >
-                  Uang Hilang Akibat Indisipliner
-                </div>
-                <div
-                  className="text-2xl font-bold font-mono tabular-nums mt-1"
-                  style={{ color: "var(--pnl-neg)" }}
-                >
-                  -{formatUsd(summary.costOfMistakes)}
-                </div>
-              </div>
-
-              <div
-                className="mt-3 p-4 rounded-2xl border"
-                style={{
-                  background: "var(--pnl-pos-bg)",
-                  borderColor: "var(--pnl-pos-border)",
-                }}
-              >
-                <div
-                  className="text-xs font-semibold"
-                  style={{ color: "var(--pnl-pos)" }}
-                >
-                  Potensi Net PnL Jika 100% Disiplin
-                </div>
-                <div
-                  className="text-xl font-bold font-mono tabular-nums mt-1"
-                  style={{ color: "var(--pnl-pos)" }}
-                >
-                  {formatUsd(summary.disciplinedNetPnl, true)}
-                </div>
-              </div>
-            </div>
-          </div>
+                contentStyle={tooltipStyle}
+                labelStyle={tooltipLabelStyle}
+                itemStyle={tooltipItemStyle}
+                formatter={(val) => [formatUsd(Number(val), true), "Net PnL"]}
+              />
+              <Bar dataKey="netPnl" radius={[10, 10, 4, 4]}>
+                {summary.dayOfWeekBreakdown.map((entry) => (
+                  <Cell
+                    key={entry.day}
+                    fill={entry.netPnl >= 0 ? barPosColor : barNegColor}
+                  />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
         </div>
       </div>
 
