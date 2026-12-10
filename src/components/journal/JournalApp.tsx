@@ -1,0 +1,979 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Activity,
+  BarChart3,
+  Bell,
+  BellRing,
+  Brain,
+  Briefcase,
+  Calendar,
+  Clock,
+  FileSpreadsheet,
+  ListOrdered,
+  Loader2,
+  LogOut,
+  Plus,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
+import { authClient } from "@/lib/auth/client";
+import { evaluateAccountRules } from "@/lib/account-rules";
+import {
+  buildWeeklyNewsDigest,
+  computeNewsLeakageSummary,
+  type EconomicNewsItem,
+} from "@/lib/economic-news";
+import type { PropFirmTransactionItem } from "@/lib/prop-hub";
+import { classifyNySession, computeAnalyticsSummary } from "@/lib/futures-math";
+import type {
+  DraftTradePrefill,
+  JournalAccount,
+  JournalBootstrapData,
+  JournalTrade,
+} from "@/types/journal";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { DashboardTab } from "./DashboardTab";
+import { CalendarTab } from "./CalendarTab";
+import { TradesTab } from "./TradesTab";
+import { PropFirmHubTab } from "./PropFirmHubTab";
+import { PlaybooksPsychologyTab } from "./PlaybooksPsychologyTab";
+import { ImportAccountsTab } from "./ImportAccountsTab";
+import { TradeModal } from "./TradeModal";
+import { TradePreviewModal } from "./TradePreviewModal";
+import { AccountRulesModal } from "./AccountRulesModal";
+import { WeeklyNewsDrawer } from "./WeeklyNewsDrawer";
+import { formatUsd } from "./formatters";
+
+export type WorkspaceTab =
+  | "dashboard"
+  | "calendar"
+  | "trades"
+  | "prop-hub"
+  | "playbooks"
+  | "import";
+
+const TAB_TITLES: Record<
+  WorkspaceTab,
+  { eyebrow: string; title: string; italicWord: string }
+> = {
+  dashboard: {
+    eyebrow: "Performance Overview",
+    title: "Ringkasan",
+    italicWord: "Performa",
+  },
+  calendar: {
+    eyebrow: "Session Heatmap",
+    title: "Kalender",
+    italicWord: "PnL Harian",
+  },
+  trades: {
+    eyebrow: "Execution Archive",
+    title: "Jurnal &",
+    italicWord: "Chart Setup",
+  },
+  "prop-hub": {
+    eyebrow: "Prop Firm Cashflow & Lifecycle",
+    title: "Prop Firm",
+    italicWord: "Hub",
+  },
+  playbooks: {
+    eyebrow: "Edge & Mindset",
+    title: "Playbook &",
+    italicWord: "Psikologi",
+  },
+  import: {
+    eyebrow: "Broker Sync & Accounts",
+    title: "Import CSV &",
+    italicWord: "Akun",
+  },
+};
+
+export function JournalApp({
+  initialTab = "dashboard",
+}: {
+  initialTab?: WorkspaceTab;
+}) {
+  const router = useRouter();
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
+  const [data, setData] = useState<JournalBootstrapData | null>(null);
+  const [selectedAccountId, setSelectedAccountId] = useState<string>("");
+  const [loading, setLoading] = useState(true);
+  const [loadingSample, setLoadingSample] = useState(false);
+
+  const [nyClock, setNyClock] = useState<string>("");
+  const [nySessionNow, setNySessionNow] = useState<string>("");
+
+  const [tradeModalOpen, setTradeModalOpen] = useState(false);
+  const [editingTrade, setEditingTrade] = useState<JournalTrade | null>(null);
+  const [previewTrade, setPreviewTrade] = useState<JournalTrade | null>(null);
+  const [draftPrefill, setDraftPrefill] = useState<DraftTradePrefill | null>(
+    null
+  );
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<JournalAccount | null>(
+    null
+  );
+
+  // Economic News Overlay & Weekly Notifications State
+  const [newsEvents, setNewsEvents] = useState<EconomicNewsItem[]>([]);
+  const [newsLastSyncedAt, setNewsLastSyncedAt] = useState<string | null>(null);
+  const [newsSyncWarning, setNewsSyncWarning] = useState<string | null>(null);
+  const [newsSyncing, setNewsSyncing] = useState(false);
+  const [newsDrawerOpen, setNewsDrawerOpen] = useState(false);
+  const [newsWindowMinutes, setNewsWindowMinutes] = useState<number>(15);
+  const [weeklyBannerDismissed, setWeeklyBannerDismissed] = useState(false);
+  const [browserNotifEnabled, setBrowserNotifEnabled] = useState(false);
+
+  // Prop Firm Hub Transactions State
+  const [propTransactions, setPropTransactions] = useState<
+    PropFirmTransactionItem[]
+  >([]);
+
+  useEffect(() => {
+    const updateClock = () => {
+      const now = new Date();
+      const fmt = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/New_York",
+        hour12: false,
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      }).format(now);
+      setNyClock(fmt);
+      setNySessionNow(classifyNySession(now).replace("_", " "));
+    };
+    updateClock();
+    const timer = setInterval(updateClock, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const fetchJournal = useCallback(async () => {
+    const res = await fetch("/api/journal/bootstrap", {
+      cache: "no-store",
+    });
+    if (res.status === 401) {
+      router.push("/auth/sign-in");
+      return;
+    }
+    const json = (await res.json()) as JournalBootstrapData;
+    setData(json);
+    setSelectedAccountId((prev) => {
+      if (
+        prev &&
+        (prev === "ALL" || json.accounts.some((a) => a.id === prev))
+      ) {
+        return prev;
+      }
+      return json.accounts[0]?.id ?? "ALL";
+    });
+    setLoading(false);
+  }, [router]);
+
+  const fetchNews = useCallback(async () => {
+    try {
+      const res = await fetch("/api/news", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = await res.json();
+      setNewsEvents(Array.isArray(json.events) ? json.events : []);
+      setNewsLastSyncedAt(json.lastSyncedAt ?? null);
+      setNewsSyncWarning(json.syncWarning ?? null);
+    } catch {
+      // Non-fatal: keep existing cached state
+    }
+  }, []);
+
+  const fetchPropTransactions = useCallback(async () => {
+    try {
+      const res = await fetch("/api/prop-hub", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = await res.json();
+      setPropTransactions(
+        Array.isArray(json.transactions) ? json.transactions : []
+      );
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchJournal();
+    void fetchNews();
+    void fetchPropTransactions();
+    try {
+      if (
+        typeof window !== "undefined" &&
+        "Notification" in window &&
+        Notification.permission === "granted" &&
+        localStorage.getItem("nq-pulse-browser-notif") === "on"
+      ) {
+        setBrowserNotifEnabled(true);
+      }
+    } catch {
+      // ignore
+    }
+  }, [fetchJournal, fetchNews, fetchPropTransactions]);
+
+  const activeAccount = useMemo(() => {
+    if (!data) return null;
+    if (selectedAccountId === "ALL") return null;
+    return (
+      data.accounts.find((a) => a.id === selectedAccountId) ??
+      data.accounts[0] ??
+      null
+    );
+  }, [data, selectedAccountId]);
+
+  const visibleTrades = useMemo(() => {
+    if (!data) return [];
+    if (!selectedAccountId || selectedAccountId === "ALL") return data.trades;
+    return data.trades.filter((t) => t.accountId === selectedAccountId);
+  }, [data, selectedAccountId]);
+
+  const mistakeTagSet = useMemo(() => {
+    if (!data) return new Set<string>();
+    return new Set(
+      data.tags.filter((t) => t.category === "mistake").map((t) => t.id)
+    );
+  }, [data]);
+
+  const summary = useMemo(() => {
+    const initialBal = activeAccount
+      ? activeAccount.initialBalance
+      : data?.accounts.reduce((acc, a) => acc + a.initialBalance, 0) ?? 50000;
+
+    return computeAnalyticsSummary(
+      visibleTrades.map((t) => ({
+        id: t.id,
+        symbol: t.symbol,
+        direction: t.direction,
+        status: t.status,
+        entryTime: t.entryTime,
+        nySession: t.nySession,
+        netPnl: t.netPnl,
+        grossPnl: t.grossPnl,
+        commissions: t.commissions,
+        rMultiple: t.rMultiple,
+        followedPlan: t.followedPlan,
+        emotionState: t.emotionState,
+        hasMistakeTag: t.tagIds.some((id) => mistakeTagSet.has(id)),
+      })),
+      initialBal
+    );
+  }, [visibleTrades, activeAccount, data, mistakeTagSet]);
+
+  const rulesEval = useMemo(() => {
+    if (!activeAccount) return null;
+    return evaluateAccountRules(
+      visibleTrades.map((t) => ({
+        entryTime: t.entryTime,
+        exitTime: t.exitTime,
+        status: t.status,
+        netPnl: t.netPnl,
+      })),
+      activeAccount.initialBalance,
+      activeAccount.rules
+    );
+  }, [activeAccount, visibleTrades]);
+
+  const newsDigest = useMemo(
+    () => buildWeeklyNewsDigest(newsEvents),
+    [newsEvents]
+  );
+
+  const newsLeakage = useMemo(
+    () =>
+      computeNewsLeakageSummary(
+        visibleTrades.map((t) => ({
+          id: t.id,
+          entryTime: t.entryTime,
+          status: t.status,
+          netPnl: t.netPnl,
+        })),
+        newsEvents,
+        newsWindowMinutes
+      ),
+    [visibleTrades, newsEvents, newsWindowMinutes]
+  );
+
+  // Check if weekly digest banner was already dismissed for this week
+  useEffect(() => {
+    try {
+      const seen = localStorage.getItem(
+        `nq-pulse-weekly-news-seen-${newsDigest.weekKey}`
+      );
+      setWeeklyBannerDismissed(seen === "1");
+    } catch {
+      // ignore
+    }
+  }, [newsDigest.weekKey]);
+
+  // Fire browser weekly notification (once/week) + 15m pre-release Red News alerts when enabled
+  useEffect(() => {
+    if (
+      !browserNotifEnabled ||
+      typeof window === "undefined" ||
+      !("Notification" in window) ||
+      Notification.permission !== "granted" ||
+      newsDigest.weekEvents.length === 0
+    ) {
+      return;
+    }
+
+    try {
+      const pushedKey = `nq-pulse-weekly-notif-pushed-${newsDigest.weekKey}`;
+      if (!localStorage.getItem(pushedKey)) {
+        const nextStr = newsDigest.nextEvent
+          ? ` Terdekat: ${newsDigest.nextEvent.title}.`
+          : "";
+        new Notification("FrontJournal: Weekly USD News (ForexFactory)", {
+          body: `Minggu ini ada ${newsDigest.redCount} Red Folder & ${newsDigest.orangeCount} Orange Folder USD.${nextStr}`,
+        });
+        localStorage.setItem(pushedKey, "1");
+      }
+    } catch {
+      // ignore
+    }
+
+    const checkUpcoming = () => {
+      const now = Date.now();
+      for (const ev of newsDigest.upcomingEvents) {
+        if (ev.impact !== "High") continue;
+        const diffMin = (new Date(ev.eventTime).getTime() - now) / 60_000;
+        if (diffMin > 0 && diffMin <= 15) {
+          const alertKey = `nq-pulse-news-alert-${ev.externalKey}`;
+          try {
+            if (!localStorage.getItem(alertKey)) {
+              new Notification(`🔴 Red Folder USD dalam ${Math.ceil(diffMin)}m`, {
+                body: `${ev.title} (USD High Impact) segera rilis. Waspada volatilitas NQ/MNQ!`,
+              });
+              localStorage.setItem(alertKey, "1");
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+    };
+
+    checkUpcoming();
+    const timer = setInterval(checkUpcoming, 60_000);
+    return () => clearInterval(timer);
+  }, [browserNotifEnabled, newsDigest]);
+
+  async function handleSyncNewsNow() {
+    setNewsSyncing(true);
+    try {
+      const res = await fetch("/api/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "sync" }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        setNewsEvents(Array.isArray(json.events) ? json.events : []);
+        setNewsLastSyncedAt(json.lastSyncedAt ?? null);
+        setNewsSyncWarning(json.syncWarning ?? null);
+      }
+    } finally {
+      setNewsSyncing(false);
+    }
+  }
+
+  async function handleAddManualNews(payload: {
+    title: string;
+    impact: "High" | "Medium";
+    eventTime: string;
+    forecast?: string;
+    previous?: string;
+  }) {
+    const res = await fetch("/api/news", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "add_manual", ...payload }),
+    });
+    const json = await res.json();
+    if (res.ok) {
+      setNewsEvents(Array.isArray(json.events) ? json.events : []);
+    }
+  }
+
+  async function handleDeleteManualNews(id: string) {
+    const res = await fetch(`/api/news?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    const json = await res.json();
+    if (res.ok) {
+      setNewsEvents(Array.isArray(json.events) ? json.events : []);
+    }
+  }
+
+  async function handleToggleBrowserNotif() {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      setNewsSyncWarning(
+        "Browser ini tidak mendukung Web Notification API."
+      );
+      return;
+    }
+    if (browserNotifEnabled) {
+      setBrowserNotifEnabled(false);
+      localStorage.setItem("nq-pulse-browser-notif", "off");
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm === "granted") {
+      setBrowserNotifEnabled(true);
+      localStorage.setItem("nq-pulse-browser-notif", "on");
+      new Notification("Notifikasi Weekly USD News Aktif", {
+        body: `Kamu akan menerima ringkasan mingguan (${newsDigest.redCount} Red & ${newsDigest.orangeCount} Orange) serta peringatan 15 menit sebelum Red News.`,
+      });
+    } else {
+      setNewsSyncWarning(
+        "Izin notifikasi browser ditolak. Aktifkan izin notifikasi di pengaturan browser jika ingin menerima alert."
+      );
+    }
+  }
+
+  function handleDismissWeeklyBanner() {
+    setWeeklyBannerDismissed(true);
+    try {
+      localStorage.setItem(
+        `nq-pulse-weekly-news-seen-${newsDigest.weekKey}`,
+        "1"
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleLoadSample() {
+    setLoadingSample(true);
+    try {
+      await fetch("/api/journal/bootstrap", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accountId:
+            selectedAccountId !== "ALL"
+              ? selectedAccountId
+              : data?.accounts[0]?.id,
+        }),
+      });
+      await fetchJournal();
+    } finally {
+      setLoadingSample(false);
+    }
+  }
+
+  async function handleDeleteTrade(id: string) {
+    await fetch(`/api/trades/${id}`, { method: "DELETE" });
+    await fetchJournal();
+  }
+
+  async function handleSignOut() {
+    await authClient.signOut();
+    router.push("/");
+    router.refresh();
+  }
+
+  if (loading || !data) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4">
+        <div className="liquid-orb h-14 w-14 flex items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-white" />
+        </div>
+        <span className="text-sm font-semibold text-[var(--ink-secondary)]">
+          Menghubungkan ke Neon Liquid Workspace...
+        </span>
+      </div>
+    );
+  }
+
+  const navItems: Array<{
+    id: WorkspaceTab;
+    label: string;
+    shortLabel: string;
+    icon: typeof BarChart3;
+  }> = [
+    { id: "dashboard", label: "Dashboard", shortLabel: "Home", icon: BarChart3 },
+    { id: "calendar", label: "Kalender PnL", shortLabel: "Kalender", icon: Calendar },
+    { id: "trades", label: "Jurnal & Chart", shortLabel: "Jurnal", icon: ListOrdered },
+    { id: "prop-hub", label: "Prop Hub", shortLabel: "Prop", icon: Briefcase },
+    { id: "playbooks", label: "Playbook", shortLabel: "Playbook", icon: Brain },
+    { id: "import", label: "Import & Akun", shortLabel: "Import", icon: FileSpreadsheet },
+  ];
+
+  const currentEquity =
+    (activeAccount?.initialBalance ?? 50000) + summary.netPnl;
+  const headerCopy = TAB_TITLES[activeTab];
+
+  return (
+    <div className="min-h-screen flex flex-col pb-28 md:pb-16">
+      {/* Top Sculpted Liquid Glass Header */}
+      <header className="pt-3.5 sm:pt-5 pb-5 sm:pb-7 relative z-20">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 space-y-4 sm:space-y-6">
+          {/* Top Utility Glass Pill Bar */}
+          <div className="liquid-glass rounded-3xl! lg:rounded-full! px-3.5 sm:px-5 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-3">
+            {/* Row 1 on Mobile/Tablet (Left side on Desktop): Brand + Clock + Compact Quick Icons */}
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                <div className="liquid-orb h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center shrink-0">
+                  <Activity className="h-4 w-4 text-white drop-shadow" />
+                </div>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-bold text-[15px] sm:text-lg tracking-[-0.02em] text-[var(--ink-primary)] whitespace-nowrap">
+                    FrontJournal
+                  </span>
+                  <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full liquid-pill text-[11px] font-mono tabular-nums text-[var(--ink-secondary)] whitespace-nowrap">
+                    <Clock className="h-3 w-3 text-[var(--accent-primary)]" />
+                    NY {nyClock} ET • {nySessionNow}
+                  </span>
+                </div>
+              </div>
+
+              {/* Mobile & Tablet (< lg) compact icon cluster on Row 1 */}
+              <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+                <ThemeToggle />
+                <button
+                  type="button"
+                  onClick={() => setNewsDrawerOpen(true)}
+                  aria-label="Notifikasi Weekly USD News"
+                  className="liquid-pill relative h-8 sm:h-9 px-2 sm:px-2.5 rounded-full inline-flex items-center gap-1 text-xs font-semibold shrink-0 cursor-pointer"
+                >
+                  <Bell className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
+                  {newsDigest.weekEvents.length > 0 && (
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold leading-tight ${
+                        newsDigest.redCount > 0
+                          ? "bg-rose-500 text-white"
+                          : "bg-amber-400 text-slate-950"
+                      }`}
+                    >
+                      {newsDigest.weekEvents.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingTrade(null);
+                    setDraftPrefill(null);
+                    setTradeModalOpen(true);
+                  }}
+                  aria-label="Catat Trade Baru"
+                  className="liquid-cta h-8 w-8 sm:h-9 sm:w-auto sm:px-3.5 rounded-full font-bold text-xs inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <Plus className="h-4 w-4 shrink-0" />
+                  <span className="hidden sm:inline">Catat Trade</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  aria-label="Keluar"
+                  className="liquid-pill h-8 w-8 sm:h-9 sm:w-9 rounded-full inline-flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5 shrink-0" />
+                </button>
+              </div>
+            </div>
+
+            {/* Row 2 on Mobile/Tablet (Right side on Desktop): Account Switcher + Edit Rules + Desktop Actions */}
+            <div className="flex items-center gap-2 w-full lg:w-auto">
+              <select
+                aria-label="Pilih akun trading"
+                value={selectedAccountId}
+                onChange={(e) => setSelectedAccountId(e.target.value)}
+                className="liquid-pill h-9 px-3.5 rounded-full text-xs font-semibold flex-1 lg:flex-initial lg:max-w-52 min-w-0 cursor-pointer [&>option]:bg-[var(--option-bg)] [&>option]:text-[var(--option-ink)]"
+              >
+                {data.accounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.name}
+                  </option>
+                ))}
+                {data.accounts.length > 1 && (
+                  <option value="ALL">Semua Akun Digabung</option>
+                )}
+              </select>
+
+              {activeAccount && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingAccount(activeAccount);
+                    setAccountModalOpen(true);
+                  }}
+                  title="Kustomisasi Rules Akun"
+                  className="liquid-pill h-9 px-3 sm:px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
+                  <span>Rules</span>
+                </button>
+              )}
+
+              {/* Desktop-only (>= lg) action buttons */}
+              <div className="hidden lg:flex items-center gap-2 shrink-0">
+                <ThemeToggle />
+
+                <button
+                  type="button"
+                  onClick={() => setNewsDrawerOpen(true)}
+                  title="Notifikasi Weekly USD News (ForexFactory Red & Orange)"
+                  className="liquid-pill relative h-9 px-3 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold shrink-0 cursor-pointer"
+                >
+                  <Bell className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
+                  <span className="hidden xl:inline">News</span>
+                  {newsDigest.weekEvents.length > 0 && (
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
+                        newsDigest.redCount > 0
+                          ? "bg-rose-500 text-white"
+                          : "bg-amber-400 text-slate-950"
+                      }`}
+                    >
+                      {newsDigest.weekEvents.length}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingTrade(null);
+                    setDraftPrefill(null);
+                    setTradeModalOpen(true);
+                  }}
+                  className="liquid-cta h-9 px-4 rounded-full font-bold text-xs inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <Plus className="h-4 w-4 shrink-0" />
+                  <span>Catat Trade</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  title={`Keluar (${data.user.email})`}
+                  className="liquid-pill h-9 w-9 rounded-full inline-flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4 shrink-0" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Editorial Title + Centered Floating Liquid Dock */}
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 sm:gap-5 px-0.5 sm:px-1">
+            <div>
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--accent-primary)]">
+                {headerCopy.eyebrow}
+              </span>
+              <h1 className="text-2xl sm:text-4xl font-bold tracking-[-0.03em] text-[var(--ink-primary)] mt-0.5 sm:mt-1">
+                {headerCopy.title}{" "}
+                <span className="italic text-[var(--accent-primary)]">
+                  {headerCopy.italicWord}
+                </span>
+              </h1>
+              <div className="mt-2 sm:mt-2.5 flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-mono tabular-nums">
+                <span className="liquid-pill px-3 sm:px-3.5 py-1 rounded-full text-[var(--ink-secondary)]">
+                  Ekuitas:{" "}
+                  <strong className="text-[var(--ink-primary)]">
+                    {formatUsd(currentEquity)}
+                  </strong>
+                </span>
+                <span className="liquid-pill px-3 sm:px-3.5 py-1 rounded-full text-[var(--ink-secondary)]">
+                  Net:{" "}
+                  <strong
+                    style={{
+                      color:
+                        summary.netPnl >= 0
+                          ? "var(--pnl-pos)"
+                          : "var(--pnl-neg)",
+                    }}
+                  >
+                    {formatUsd(summary.netPnl, true)}
+                  </strong>
+                </span>
+                <span className="liquid-pill px-3 sm:px-3.5 py-1 rounded-full text-[var(--ink-secondary)]">
+                  {summary.totalTrades} Trd • WR {summary.winRate.toFixed(0)}%
+                </span>
+                <span className="inline-flex md:hidden items-center gap-1 liquid-pill px-3 py-1 rounded-full text-[var(--ink-secondary)]">
+                  <Clock className="h-3 w-3 text-[var(--accent-primary)]" />
+                  NY {nyClock.slice(0, 5)} ET
+                </span>
+              </div>
+            </div>
+
+            {/* Desktop Signature Floating Liquid Dock */}
+            <nav
+              aria-label="Navigasi Workspace"
+              className="hidden md:inline-flex items-center gap-1 p-1.5 liquid-dock self-start lg:self-auto"
+            >
+              {navItems.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                      active
+                        ? "bg-white text-slate-950 shadow-md"
+                        : "text-white/75 hover:text-white hover:bg-white/12"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Translucent Glass Content */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 relative z-10 space-y-4 sm:space-y-5">
+        {/* Incoming Weekly USD News Notification Banner */}
+        {!weeklyBannerDismissed && newsDigest.weekEvents.length > 0 && (
+          <div className="liquid-glass px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-rose-400/35!">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-9 w-9 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-400 flex items-center justify-center shrink-0">
+                <BellRing className="h-4 w-4" />
+              </div>
+              <div className="text-xs min-w-0">
+                <div className="font-bold text-[var(--ink-primary)] flex flex-wrap items-center gap-2">
+                  <span>Notifikasi Weekly USD News (ForexFactory)</span>
+                  <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-400/35 font-mono text-[10px]">
+                    {newsDigest.redCount} Red
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-400/35 font-mono text-[10px]">
+                    {newsDigest.orangeCount} Orange
+                  </span>
+                </div>
+                <div className="text-[var(--ink-secondary)] mt-0.5 truncate">
+                  {newsDigest.nextEvent
+                    ? `Rilis USD terdekat: ${newsDigest.nextEvent.title} (${new Intl.DateTimeFormat(
+                        "id-ID",
+                        {
+                          timeZone: "America/New_York",
+                          weekday: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          hour12: false,
+                        }
+                      ).format(new Date(newsDigest.nextEvent.eventTime))} ET)`
+                    : "Seluruh jadwal news USD minggu ini siap ditinjau."}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setNewsDrawerOpen(true);
+                  handleDismissWeeklyBanner();
+                }}
+                className="liquid-cta px-4 py-1.5 rounded-full text-xs font-bold cursor-pointer"
+              >
+                Buka List Weekly
+              </button>
+              <button
+                type="button"
+                onClick={handleDismissWeeklyBanner}
+                aria-label="Tutup notifikasi weekly"
+                className="liquid-pill h-8 w-8 rounded-full inline-flex items-center justify-center cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeTab === "dashboard" && (
+          <DashboardTab
+            summary={summary}
+            activeAccount={activeAccount}
+            rulesEval={rulesEval}
+            newsLeakage={newsLeakage}
+            newsDigest={newsDigest}
+            newsWindowMinutes={newsWindowMinutes}
+            onChangeNewsWindow={setNewsWindowMinutes}
+            onOpenNewsDrawer={() => setNewsDrawerOpen(true)}
+            onEditAccountRules={() => {
+              if (activeAccount) {
+                setEditingAccount(activeAccount);
+                setAccountModalOpen(true);
+              }
+            }}
+            onNewTrade={() => {
+              setEditingTrade(null);
+              setDraftPrefill(null);
+              setTradeModalOpen(true);
+            }}
+            onLoadSample={() => void handleLoadSample()}
+            loadingSample={loadingSample}
+          />
+        )}
+
+        {activeTab === "calendar" && (
+          <CalendarTab
+            summary={summary}
+            trades={visibleTrades}
+            eventsByNyDate={newsDigest.eventsByNyDate}
+            onSelectTrade={(trd) => {
+              setPreviewTrade(trd);
+            }}
+          />
+        )}
+
+        {activeTab === "trades" && (
+          <TradesTab
+            trades={visibleTrades}
+            playbooks={data.playbooks}
+            tags={data.tags}
+            tradeNewsMatches={newsLeakage.tradeMatches}
+            onNewTrade={() => {
+              setEditingTrade(null);
+              setDraftPrefill(null);
+              setTradeModalOpen(true);
+            }}
+            onPreviewTrade={(trd) => {
+              setPreviewTrade(trd);
+            }}
+            onEditTrade={(trd) => {
+              setEditingTrade(trd);
+              setTradeModalOpen(true);
+            }}
+            onDeleteTrade={handleDeleteTrade}
+          />
+        )}
+
+        {activeTab === "prop-hub" && (
+          <PropFirmHubTab
+            accounts={data.accounts}
+            trades={data.trades}
+            transactions={propTransactions}
+            onRefreshTransactions={fetchPropTransactions}
+            onRefreshJournal={fetchJournal}
+            onCreateAccount={() => {
+              setEditingAccount(null);
+              setAccountModalOpen(true);
+            }}
+            onEditAccount={(acc) => {
+              setEditingAccount(acc);
+              setAccountModalOpen(true);
+            }}
+          />
+        )}
+
+        {activeTab === "playbooks" && (
+          <PlaybooksPsychologyTab
+            playbooks={data.playbooks}
+            tags={data.tags}
+            trades={visibleTrades}
+            onRefresh={fetchJournal}
+          />
+        )}
+
+        {activeTab === "import" && (
+          <ImportAccountsTab
+            accounts={data.accounts}
+            activeAccountId={selectedAccountId}
+            onRefresh={fetchJournal}
+            onCreateAccount={() => {
+              setEditingAccount(null);
+              setAccountModalOpen(true);
+            }}
+            onEditAccount={(acc) => {
+              setEditingAccount(acc);
+              setAccountModalOpen(true);
+            }}
+          />
+        )}
+      </main>
+
+      {/* Mobile Floating Liquid Bottom Dock */}
+      <nav
+        aria-label="Navigasi Mobile"
+        style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+        className="md:hidden fixed left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-20px)] px-1.5 py-1.5 liquid-dock flex items-center gap-0.5 overflow-x-auto no-scrollbar"
+      >
+        {navItems.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              title={tab.label}
+              aria-label={tab.label}
+              className={`h-10 shrink-0 rounded-full inline-flex items-center justify-center gap-1.5 text-[11px] font-semibold transition-all duration-150 cursor-pointer ${
+                active
+                  ? "px-3.5 bg-white text-slate-950 shadow-sm"
+                  : "px-2.5 text-white/75 hover:text-white"
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              {active && <span className="whitespace-nowrap">{tab.shortLabel}</span>}
+            </button>
+          );
+        })}
+      </nav>
+
+      <TradePreviewModal
+        trade={previewTrade}
+        playbooks={data.playbooks}
+        tags={data.tags}
+        newsMatch={
+          previewTrade ? newsLeakage.tradeMatches[previewTrade.id] ?? null : null
+        }
+        onClose={() => setPreviewTrade(null)}
+        onEdit={(trd) => {
+          setEditingTrade(trd);
+          setTradeModalOpen(true);
+        }}
+        onDelete={handleDeleteTrade}
+      />
+
+      <WeeklyNewsDrawer
+        open={newsDrawerOpen}
+        onClose={() => setNewsDrawerOpen(false)}
+        digest={newsDigest}
+        lastSyncedAt={newsLastSyncedAt}
+        syncWarning={newsSyncWarning}
+        syncing={newsSyncing}
+        onSyncNow={handleSyncNewsNow}
+        onAddManual={handleAddManualNews}
+        onDeleteEvent={handleDeleteManualNews}
+        browserNotifEnabled={browserNotifEnabled}
+        onToggleBrowserNotif={handleToggleBrowserNotif}
+      />
+
+      <TradeModal
+        open={tradeModalOpen}
+        onClose={() => setTradeModalOpen(false)}
+        onSaved={fetchJournal}
+        accounts={data.accounts}
+        activeAccountId={selectedAccountId}
+        playbooks={data.playbooks}
+        tags={data.tags}
+        editingTrade={editingTrade}
+        draftPrefill={draftPrefill}
+      />
+
+      <AccountRulesModal
+        open={accountModalOpen}
+        onClose={() => setAccountModalOpen(false)}
+        editingAccount={editingAccount}
+        onSaved={async (newId) => {
+          await fetchJournal();
+          if (newId) setSelectedAccountId(newId);
+        }}
+      />
+    </div>
+  );
+}
