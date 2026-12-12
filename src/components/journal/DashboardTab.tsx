@@ -29,7 +29,10 @@ import {
   TrendingUp,
   XCircle,
 } from "lucide-react";
-import type { AccountRulesEvaluation } from "@/lib/account-rules";
+import {
+  canPromoteEvalToFunded,
+  type AccountRulesEvaluation,
+} from "@/lib/account-rules";
 import type {
   NewsLeakageSummary,
   WeeklyNewsDigest,
@@ -49,6 +52,7 @@ interface DashboardTabProps {
   onChangeNewsWindow: (minutes: number) => void;
   onOpenNewsDrawer: () => void;
   onEditAccountRules: () => void;
+  onPromoteToFunded: () => void;
   onNewTrade: () => void;
   onLoadSample: () => void;
   loadingSample: boolean;
@@ -64,6 +68,7 @@ export function DashboardTab({
   onChangeNewsWindow,
   onOpenNewsDrawer,
   onEditAccountRules,
+  onPromoteToFunded,
   onNewTrade,
   onLoadSample,
   loadingSample,
@@ -321,14 +326,28 @@ export function DashboardTab({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onEditAccountRules}
-              className="px-4 py-2 rounded-full bg-white text-slate-950 hover:bg-teal-50 text-xs font-bold inline-flex items-center gap-1.5 shadow-md transition hover:scale-[1.02] cursor-pointer"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              Edit Rules Akun
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {canPromoteEvalToFunded(activeAccount, rulesEval) && (
+                <button
+                  type="button"
+                  onClick={onPromoteToFunded}
+                  className="px-4 py-2 rounded-full bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 hover:brightness-105 text-xs font-bold inline-flex items-center gap-1.5 shadow-md transition hover:scale-[1.02] cursor-pointer"
+                >
+                  <Award className="h-3.5 w-3.5" />
+                  {activeAccount.lifecycleStatus === "EVAL_PASSED"
+                    ? "Buat Funded Baru"
+                    : "Naikkan ke Funded"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onEditAccountRules}
+                className="px-4 py-2 rounded-full bg-white text-slate-950 hover:bg-teal-50 text-xs font-bold inline-flex items-center gap-1.5 shadow-md transition hover:scale-[1.02] cursor-pointer"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Edit Rules Akun
+              </button>
+            </div>
           </div>
 
           {rulesEval.hasAnyRuleEnabled && (

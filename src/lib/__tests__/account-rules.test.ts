@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CUSTOM_RULES,
+  buildDefaultFundedRules,
+  canPromoteEvalToFunded,
   evaluateAccountRules,
+  shouldShowPromoteBanner,
+  suggestFundedAccountName,
   type AccountRulesConfig,
 } from "../account-rules";
 
@@ -134,5 +138,91 @@ describe("Customizable Account Rules Engine", () => {
     expect(res.checklist).toHaveLength(0);
     expect(res.isMaxDrawdownBreached).toBe(false);
     expect(res.overallStatus).toBe("ACTIVE");
+  });
+
+  it("suggests clean Funded account names and builds Funded rules from Eval rules", () => {
+    expect(suggestFundedAccountName("Topstep 50K Combine")).toBe(
+      "Topstep 50K Funded"
+    );
+    expect(suggestFundedAccountName("25k FFO")).toBe("25k FFO — Funded");
+    expect(suggestFundedAccountName("Funded Family One 50K Prime")).toBe(
+      "Funded Family One 50K Prime — Funded"
+    );
+    expect(suggestFundedAccountName("50K Eval Alpha")).toBe("50K Funded Alpha");
+
+    const evalRules: AccountRulesConfig = {
+      ...DEFAULT_CUSTOM_RULES,
+      profitTargetEnabled: true,
+      profitTargetUsd: 3000,
+      consistencyEnabled: true,
+      consistencyMaxPercent: 40,
+      maxDrawdownEnabled: true,
+      drawdownType: "EOD_TRAILING",
+      maxDrawdownUsd: 2000,
+      dailyLossEnabled: true,
+      dailyLossLimitUsd: 1000,
+      minTradingDaysEnabled: true,
+      minTradingDays: 3,
+      maxTradingDaysEnabled: true,
+      maxTradingDays: 30,
+      profitSplitPercent: 80,
+    };
+
+    const fundedRules = buildDefaultFundedRules(evalRules);
+    expect(fundedRules.profitTargetEnabled).toBe(false);
+    expect(fundedRules.consistencyEnabled).toBe(false);
+    expect(fundedRules.consistencyMaxPercent).toBe(40);
+    expect(fundedRules.minTradingDaysEnabled).toBe(false);
+    expect(fundedRules.maxTradingDaysEnabled).toBe(false);
+    expect(fundedRules.maxDrawdownEnabled).toBe(true);
+    expect(fundedRules.maxDrawdownUsd).toBe(2000);
+    expect(fundedRules.dailyLossEnabled).toBe(true);
+    expect(fundedRules.profitSplitPercent).toBe(80);
+  });
+
+  it("checks eval-to-funded promotion eligibility accurately", () => {
+    const passedEval = { overallStatus: "PASSED" as const };
+    const activeEval = { overallStatus: "ACTIVE" as const };
+
+    expect(
+      canPromoteEvalToFunded(
+        { accountType: "prop_eval", lifecycleStatus: "EVAL_ACTIVE" },
+        passedEval
+      )
+    ).toBe(true);
+    expect(
+      shouldShowPromoteBanner(
+        { accountType: "prop_eval", lifecycleStatus: "EVAL_ACTIVE" },
+        passedEval
+      )
+    ).toBe(true);
+
+    // Already marked EVAL_PASSED: still allowed via secondary button, but hero banner retires
+    expect(
+      canPromoteEvalToFunded(
+        { accountType: "prop_eval", lifecycleStatus: "EVAL_PASSED" },
+        passedEval
+      )
+    ).toBe(true);
+    expect(
+      shouldShowPromoteBanner(
+        { accountType: "prop_eval", lifecycleStatus: "EVAL_PASSED" },
+        passedEval
+      )
+    ).toBe(false);
+
+    // Not eligible if already funded or not yet passed
+    expect(
+      canPromoteEvalToFunded(
+        { accountType: "prop_funded", lifecycleStatus: "FUNDED_ACTIVE" },
+        passedEval
+      )
+    ).toBe(false);
+    expect(
+      canPromoteEvalToFunded(
+        { accountType: "prop_eval", lifecycleStatus: "EVAL_ACTIVE" },
+        activeEval
+      )
+    ).toBe(false);
   });
 });

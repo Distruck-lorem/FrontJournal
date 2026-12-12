@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Award,
   Briefcase,
   CheckCircle2,
   Coins,
@@ -41,6 +42,7 @@ import {
   type PropTxStatus,
   type PropTxType,
 } from "@/lib/prop-hub";
+import { canPromoteEvalToFunded } from "@/lib/account-rules";
 import type { JournalAccount, JournalTrade } from "@/types/journal";
 import { LiquidSelect } from "@/components/ui/LiquidSelect";
 import { formatIdr, formatUsd } from "./formatters";
@@ -53,6 +55,7 @@ interface PropFirmHubTabProps {
   onRefreshJournal: () => Promise<void>;
   onCreateAccount: () => void;
   onEditAccount: (acc: JournalAccount) => void;
+  onPromoteAccount: (acc: JournalAccount) => void;
 }
 
 const DEFAULT_IDR_RATE = 16000;
@@ -129,6 +132,7 @@ export function PropFirmHubTab({
   onRefreshJournal,
   onCreateAccount,
   onEditAccount,
+  onPromoteAccount,
 }: PropFirmHubTabProps) {
   // Editable IDR conversion rate
   const [idrRate, setIdrRate] = useState<number>(DEFAULT_IDR_RATE);
@@ -1049,29 +1053,43 @@ export function PropFirmHubTab({
                   </div>
 
                   {/* Quick Account Actions */}
-                  <div className="flex items-center gap-1.5 pt-2 border-t border-white/10">
-                    <button
-                      type="button"
-                      onClick={() => openNewTxModal("EXPENSE", account)}
-                      className="flex-1 py-1.5 px-2 rounded-full bg-white/8 hover:bg-white/16 border border-white/12 text-[11px] font-semibold text-rose-200 transition cursor-pointer"
-                    >
-                      + Biaya
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openNewTxModal("PAYOUT", account)}
-                      className="flex-1 py-1.5 px-2 rounded-full bg-emerald-500/18 hover:bg-emerald-500/28 border border-emerald-400/30 text-[11px] font-semibold text-emerald-200 transition cursor-pointer"
-                    >
-                      + Payout
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onEditAccount(account)}
-                      title="Edit Rules & Nama Firm"
-                      className="h-7 w-7 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white/85 inline-flex items-center justify-center cursor-pointer transition"
-                    >
-                      <SlidersHorizontal className="h-3.5 w-3.5" />
-                    </button>
+                  <div className="space-y-2 pt-2 border-t border-white/10">
+                    {canPromoteEvalToFunded(account, rulesEval) && (
+                      <button
+                        type="button"
+                        onClick={() => onPromoteAccount(account)}
+                        className="w-full py-1.5 px-3 rounded-full bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 hover:brightness-105 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
+                      >
+                        <Award className="h-3.5 w-3.5" />
+                        {row.lifecycleStatus === "EVAL_PASSED"
+                          ? "Buat Akun Funded Baru"
+                          : "Naikkan ke Funded"}
+                      </button>
+                    )}
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openNewTxModal("EXPENSE", account)}
+                        className="flex-1 py-1.5 px-2 rounded-full bg-white/8 hover:bg-white/16 border border-white/12 text-[11px] font-semibold text-rose-200 transition cursor-pointer"
+                      >
+                        + Biaya
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openNewTxModal("PAYOUT", account)}
+                        className="flex-1 py-1.5 px-2 rounded-full bg-emerald-500/18 hover:bg-emerald-500/28 border border-emerald-400/30 text-[11px] font-semibold text-emerald-200 transition cursor-pointer"
+                      >
+                        + Payout
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onEditAccount(account)}
+                        title="Edit Rules & Nama Firm"
+                        className="h-7 w-7 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white/85 inline-flex items-center justify-center cursor-pointer transition"
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               );

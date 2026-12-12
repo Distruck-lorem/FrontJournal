@@ -4,12 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity,
+  Award,
   BarChart3,
   Bell,
   BellRing,
   Brain,
   Briefcase,
   Calendar,
+  CheckCircle2,
   Clock,
   FileSpreadsheet,
   ListOrdered,
@@ -20,7 +22,10 @@ import {
   X,
 } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
-import { evaluateAccountRules } from "@/lib/account-rules";
+import {
+  evaluateAccountRules,
+  shouldShowPromoteBanner,
+} from "@/lib/account-rules";
 import {
   buildWeeklyNewsDigest,
   computeNewsLeakageSummary,
@@ -45,6 +50,7 @@ import { ImportAccountsTab } from "./ImportAccountsTab";
 import { TradeModal } from "./TradeModal";
 import { TradePreviewModal } from "./TradePreviewModal";
 import { AccountRulesModal } from "./AccountRulesModal";
+import { PromoteToFundedModal } from "./PromoteToFundedModal";
 import { WeeklyNewsDrawer } from "./WeeklyNewsDrawer";
 import { formatUsd } from "./formatters";
 
@@ -117,6 +123,14 @@ export function JournalApp({
   const [editingAccount, setEditingAccount] = useState<JournalAccount | null>(
     null
   );
+  const [promoteSourceAccount, setPromoteSourceAccount] =
+    useState<JournalAccount | null>(null);
+  const [dismissedPromoteIds, setDismissedPromoteIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [promoteSuccessNotice, setPromoteSuccessNotice] = useState<
+    string | null
+  >(null);
 
   // Economic News Overlay & Weekly Notifications State
   const [newsEvents, setNewsEvents] = useState<EconomicNewsItem[]>([]);
@@ -278,6 +292,40 @@ export function JournalApp({
       activeAccount.rules
     );
   }, [activeAccount, visibleTrades]);
+
+  const promoteSourceStats = useMemo(() => {
+    if (!promoteSourceAccount || !data) {
+      return { evalResult: null, tradeCount: 0 };
+    }
+    const accTrades = data.trades.filter(
+      (t) => t.accountId === promoteSourceAccount.id
+    );
+    return {
+      tradeCount: accTrades.length,
+      evalResult: evaluateAccountRules(
+        accTrades.map((t) => ({
+          entryTime: t.entryTime,
+          exitTime: t.exitTime,
+          status: t.status,
+          netPnl: t.netPnl,
+        })),
+        promoteSourceAccount.initialBalance,
+        promoteSourceAccount.rules
+      ),
+    };
+  }, [promoteSourceAccount, data]);
+
+  const showActivePromoteBanner =
+    (activeTab === "dashboard" || activeTab === "trades") &&
+    Boolean(activeAccount) &&
+    shouldShowPromoteBanner(activeAccount, rulesEval) &&
+    !dismissedPromoteIds[activeAccount!.id];
+
+  useEffect(() => {
+    if (!promoteSuccessNotice) return;
+    const timer = setTimeout(() => setPromoteSuccessNotice(null), 6500);
+    return () => clearTimeout(timer);
+  }, [promoteSuccessNotice]);
 
   const newsDigest = useMemo(
     () => buildWeeklyNewsDigest(newsEvents),
@@ -739,6 +787,85 @@ export function JournalApp({
 
       {/* Main Translucent Glass Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 relative z-10 space-y-4 sm:space-y-5">
+        {/* Promotion Success Toast Banner */}
+        {promoteSuccessNotice && (
+          <div className="liquid-glass px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 border-emerald-400/45!">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-9 w-9 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-400 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="h-4 w-4" />
+              </div>
+              <div className="text-xs font-semibold text-[var(--ink-primary)]">
+                {promoteSuccessNotice}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPromoteSuccessNotice(null)}
+              aria-label="Tutup pesan sukses"
+              className="liquid-pill h-8 w-8 rounded-full inline-flex items-center justify-center cursor-pointer shrink-0"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Eval Passed -> Promote to Funded Celebration Banner */}
+        {showActivePromoteBanner && activeAccount && rulesEval && (
+          <div className="liquid-glass px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 border-emerald-400/45!">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="liquid-orb h-10 w-10 flex items-center justify-center shrink-0">
+                <Award className="h-5 w-5 text-white" />
+              </div>
+              <div className="text-xs min-w-0">
+                <div className="font-bold text-[var(--ink-primary)] flex flex-wrap items-center gap-2">
+                  <span>
+                    Selamat! Akun Eval &ldquo;{activeAccount.name}&rdquo; Siap
+                    Naik ke Funded
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-400/35 font-mono text-[10px]">
+                    TARGET TERPENUHI
+                  </span>
+                </div>
+                <div className="text-[var(--ink-secondary)] mt-0.5">
+                  Net profit{" "}
+                  <strong
+                    className="font-mono"
+                    style={{ color: "var(--pnl-pos)" }}
+                  >
+                    {formatUsd(rulesEval.totalNetPnl, true)}
+                  </strong>{" "}
+                  memenuhi semua syarat Eval. Buat akun Funded baru dari $0 agar
+                  riwayat Eval tetap rapi & terpisah.
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setPromoteSourceAccount(activeAccount)}
+                className="liquid-cta px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Award className="h-3.5 w-3.5" />
+                Naikkan ke Funded
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setDismissedPromoteIds((prev) => ({
+                    ...prev,
+                    [activeAccount.id]: true,
+                  }))
+                }
+                aria-label="Tutup banner promosi funded"
+                className="liquid-pill h-8 w-8 rounded-full inline-flex items-center justify-center cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Incoming Weekly USD News Notification Banner */}
         {!weeklyBannerDismissed && newsDigest.weekEvents.length > 0 && (
           <div className="liquid-glass px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-rose-400/35!">
@@ -812,6 +939,11 @@ export function JournalApp({
                 setAccountModalOpen(true);
               }
             }}
+            onPromoteToFunded={() => {
+              if (activeAccount) {
+                setPromoteSourceAccount(activeAccount);
+              }
+            }}
             onNewTrade={() => {
               setEditingTrade(null);
               setDraftPrefill(null);
@@ -869,6 +1001,9 @@ export function JournalApp({
             onEditAccount={(acc) => {
               setEditingAccount(acc);
               setAccountModalOpen(true);
+            }}
+            onPromoteAccount={(acc) => {
+              setPromoteSourceAccount(acc);
             }}
           />
         )}
@@ -976,6 +1111,32 @@ export function JournalApp({
         onSaved={async (newId) => {
           await fetchJournal();
           if (newId) setSelectedAccountId(newId);
+        }}
+      />
+
+      <PromoteToFundedModal
+        open={Boolean(promoteSourceAccount)}
+        sourceAccount={promoteSourceAccount}
+        sourceEval={promoteSourceStats.evalResult}
+        sourceTradeCount={promoteSourceStats.tradeCount}
+        onClose={() => setPromoteSourceAccount(null)}
+        onPromoted={async ({
+          fundedAccountId,
+          switchToFunded,
+          recordedActivationFee,
+        }) => {
+          await fetchJournal();
+          if (recordedActivationFee) {
+            await fetchPropTransactions();
+          }
+          if (switchToFunded && fundedAccountId) {
+            setSelectedAccountId(fundedAccountId);
+          }
+          setPromoteSuccessNotice(
+            recordedActivationFee
+              ? "Akun Eval ditandai Passed, akun Funded baru aktif dari $0, dan Activation Fee tercatat di Prop Firm Hub."
+              : "Akun Eval ditandai Passed dan akun Funded baru telah dibuat dengan saldo mulai dari $0."
+          );
         }}
       />
     </div>

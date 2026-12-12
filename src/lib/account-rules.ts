@@ -739,3 +739,63 @@ export function evaluateAccountRules(
     checklist,
   };
 }
+
+export function suggestFundedAccountName(evalName: string): string {
+  const cleaned = evalName.trim().replace(/\s+/g, " ");
+  if (!cleaned) return "Akun Funded";
+
+  const evalKeywordRegex =
+    /\b(combine|evaluation|eval|challenge|phase\s*1|test)\b/i;
+  if (evalKeywordRegex.test(cleaned)) {
+    return cleaned.replace(evalKeywordRegex, "Funded").replace(/\s+/g, " ").trim();
+  }
+
+  if (/(?:^|[\s—-])funded(?:\s*#?\d+)?$/i.test(cleaned)) {
+    return cleaned;
+  }
+
+  return `${cleaned} — Funded`;
+}
+
+export function buildDefaultFundedRules(
+  evalRules: Partial<AccountRulesConfig> | null | undefined
+): AccountRulesConfig {
+  const base = normalizeAccountRules(evalRules);
+  return {
+    ...base,
+    profitTargetEnabled: false,
+    consistencyEnabled: false,
+    minTradingDaysEnabled: false,
+    maxTradingDaysEnabled: false,
+    startDateIso: null,
+  };
+}
+
+export function canPromoteEvalToFunded(
+  account: { accountType: string; lifecycleStatus?: string | null } | null | undefined,
+  rulesEval: Pick<AccountRulesEvaluation, "overallStatus"> | null | undefined
+): boolean {
+  if (!account || !rulesEval) return false;
+  if (rulesEval.overallStatus !== "PASSED") return false;
+  const status = account.lifecycleStatus ?? "EVAL_ACTIVE";
+  if (
+    status === "FUNDED_ACTIVE" ||
+    status === "BREACHED" ||
+    status === "ARCHIVED"
+  ) {
+    return false;
+  }
+  return (
+    account.accountType === "prop_eval" ||
+    status === "EVAL_ACTIVE" ||
+    status === "EVAL_PASSED"
+  );
+}
+
+export function shouldShowPromoteBanner(
+  account: { accountType: string; lifecycleStatus?: string | null } | null | undefined,
+  rulesEval: Pick<AccountRulesEvaluation, "overallStatus"> | null | undefined
+): boolean {
+  if (!canPromoteEvalToFunded(account, rulesEval)) return false;
+  return (account?.lifecycleStatus ?? "EVAL_ACTIVE") === "EVAL_ACTIVE";
+}
