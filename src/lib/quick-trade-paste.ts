@@ -95,7 +95,7 @@ function parseReportedPnl(token: string): number | null {
   const trimmed = token.trim();
   if (!trimmed) return null;
   const isNeg =
-    trimmed.startsWith("-") ||
+    trimmed.includes("-") ||
     (trimmed.startsWith("(") && trimmed.endsWith(")"));
   const clean = sanitizePriceInput(trimmed);
   const num = Number.parseFloat(clean);
@@ -138,7 +138,12 @@ export function parseQuickTradePaste(
   referenceNow: Date = new Date(),
   sourceTz: "LOCAL" | "ET" = "LOCAL"
 ): QuickTradePasteResult | null {
-  const input = raw.trim();
+  // Normalize Unicode minus/dashes (e.g. U+2212 "−", en-dash "–"), full-width plus, and NBSP
+  const input = raw
+    .replace(/[\u2212\u2010-\u2015\uFE63\uFF0D]/g, "-")
+    .replace(/\uFF0B/g, "+")
+    .replace(/[\u00A0\u2009\u202F]/g, " ")
+    .trim();
   if (!input) return null;
 
   let cursor = input;
@@ -290,7 +295,7 @@ export function parseQuickTradePaste(
   let durationSeconds: number | null = null;
 
   const pnlAndDurMatch = rest.match(
-    /([+-]\s*\$?\s*[\d,]+\.\d{2}|\(\s*\$?\s*[\d,]+\.\d{2}\s*\)|\$\s*[\d,]+\.\d{2})\s*((?:<\s*)?(?:\d+\s*[dhms]\s*)+)?$/i
+    /([+-]\s*\$?\s*[\d,]+\.\d{2}|\$\s*[+-]?\s*[\d,]+\.\d{2}|\(\s*\$?\s*[\d,]+\.\d{2}\s*\))\s*((?:<\s*)?(?:\d+\s*[dhms]\s*)+)?$/i
   );
   if (pnlAndDurMatch && pnlAndDurMatch.index !== undefined) {
     reportedPnl = parseReportedPnl(pnlAndDurMatch[1]);

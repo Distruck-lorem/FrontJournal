@@ -111,4 +111,25 @@ describe("Quick Trade Paste Parser (Broker Row with ET Time)", () => {
     expect(res!.exitTime!.getTime() - res!.entryTime.getTime()).toBe(60_000);
     expect(classifyNySession(res!.entryTime)).toBe("NY_PRE");
   });
+
+  it("parses glued loss row with Unicode minus (U+2212) and seconds duration '7:19 PMMNQZ6Short526,138.5026,148.75−$102.5026s'", () => {
+    const refUtc = easternWallTimeToDate(2026, 12, 12, 20, 0, 0);
+    const res = parseQuickTradePaste(
+      "7:19 PMMNQZ6Short526,138.5026,148.75\u2212$102.5026s",
+      refUtc,
+      "ET"
+    );
+
+    expect(res).not.toBeNull();
+    expect(res!.rawSymbol).toBe("MNQZ6");
+    expect(res!.symbol).toBe("MNQ");
+    expect(res!.direction).toBe("SHORT");
+    expect(res!.contracts).toBe(5);
+    expect(res!.entryPrice).toBe(26138.5);
+    expect(res!.exitPrice).toBe(26148.75);
+    expect(res!.reportedPnl).toBe(-102.5);
+    expect(res!.durationLabel).toBe("26s");
+    expect(res!.exitTime).not.toBeNull();
+    expect(res!.exitTime!.getTime() - res!.entryTime.getTime()).toBe(26_000);
+  });
 });
