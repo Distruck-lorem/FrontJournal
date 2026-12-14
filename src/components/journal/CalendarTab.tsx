@@ -1,24 +1,72 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   Image as ImageIcon,
+  ShieldAlert,
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
+import type { BreachEventInfo } from "@/lib/account-rules";
 import type { EconomicNewsItem } from "@/lib/economic-news";
-import type { AnalyticsSummary } from "@/lib/futures-math";
-import type { JournalTrade } from "@/types/journal";
+import { computeAnalyticsSummary } from "@/lib/futures-math";
+import {
+  LIFECYCLE_STATUS_META,
+  normalizeLifecycleStatus,
+  type AccountLifecycleStatus,
+} from "@/lib/prop-hub";
+import type { JournalAccount, JournalTrade } from "@/types/journal";
+import { LiquidSelect } from "@/components/ui/LiquidSelect";
 import { formatNyTime, formatPoints, formatR, formatUsd } from "./formatters";
 
 interface CalendarTabProps {
-  summary: AnalyticsSummary;
   trades: JournalTrade[];
+  accounts: JournalAccount[];
+  breachInfoByAccount: Record<string, BreachEventInfo>;
   eventsByNyDate: Record<string, EconomicNewsItem[]>;
   onSelectTrade: (trade: JournalTrade) => void;
+  focusDate?: string | null;
+}
+
+const ACCOUNT_COLORS = [
+  "#2dd4bf",
+  "#60a5fa",
+  "#a78bfa",
+  "#f472b6",
+  "#fbbf24",
+  "#34d399",
+  "#fb923c",
+  "#22d3ee",
+];
+
+function statusBadgeClass(status: AccountLifecycleStatus): string {
+  switch (status) {
+    case "BREACHED":
+      return "bg-rose-500/15 text-rose-400 border-rose-400/40";
+    case "FUNDED_ACTIVE":
+      return "bg-emerald-500/15 text-emerald-400 border-emerald-400/40";
+    case "EVAL_PASSED":
+      return "bg-teal-500/15 text-teal-400 border-teal-400/40";
+    case "ARCHIVED":
+      return "bg-slate-500/15 text-[var(--ink-secondary)] border-[var(--glass-border-subtle)]";
+    default:
+      return "bg-cyan-500/15 text-cyan-400 border-cyan-400/40";
+  }
+}
+
+const nyDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/New_York",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function toNyDate(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : nyDateFormatter.format(d);
 }
 
 function getTodayNyParts(): { dateStr: string; year: number; month: number } {
@@ -56,10 +104,12 @@ function formatCompactMobileUsd(value: number): string {
 }
 
 export function CalendarTab({
-  summary,
   trades,
+  accounts,
+  breachInfoByAccount,
   eventsByNyDate,
   onSelectTrade,
+  focusDate,
 }: CalendarTabProps) {
   const todayNy = useMemo(() => getTodayNyParts(), []);
   const [cursorDate, setCursorDate] = useState(
@@ -67,6 +117,95 @@ export function CalendarTab({
   );
   const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
   const [showWeekends, setShowWeekends] = useState(false);
+  const [accountFilter, setAccountFilter] = useState<string>("ALL");
+
+  // Jump to a requested date (e.g. from the breach notice)
+  useEffect(() => {
+    if (!focusDate) return;
+    const [fy, fm] = focusDate.split("-").map(Number);
+    if (fy && fm) {
+      setCursorDate(new Date(fy, fm - 1, 1));
+      setSelectedDateStr(focusDate);
+    }
+  }, [focusDate]);
+
+  const accountMeta = useMemo(() => {
+    const map = new Map<
+      string,
+      { account: JournalAccount; color: string; status: AccountLifecycleStatus }
+    >();
+    accounts.forEach((acc, idx) => {
+      map.set(acc.id, {
+        account: acc,
+        color: ACCOUNT_COLORS[idx % ACCOUNT_COLORS.length],
+        status: normalizeLifecycleStatus(acc.lifecycleStatus, acc.accountType),
+      });
+    });
+    return map;
+  }, [accounts]);
+
+  const filteredTrades = useMemo(
+    () =>
+      accountFilter === "ALL"
+        ? trades
+        : trades.filter((t) => t.accountId === accountFilter),
+    [trades, accountFilter]
+  );
+
+  // Overall performance across every account (incl. breached / archived)
+  const summary = useMemo(
+    () =>
+      computeAnalyticsSummary(
+        filteredTrades.map((t) => ({
+          id: t.id,
+          symbol: t.symbol,
+          direction: t.direction,
+          status: t.status,
+          entryTime: t.entryTime,
+          nySession: t.nySession,
+          netPnl: t.netPnl,
+          grossPnl: t.grossPnl,
+          commissions: t.commissions,
+          rMultiple: t.rMultiple,
+          followedPlan: t.followedPlan,
+          emotionState: t.emotionState,
+          hasMistakeTag: false,
+        })),
+        0
+      ),
+    [filteredTrades]
+  );
+
+  // Per-day per-account breakdown (NY date)
+  const dayAccountMap = useMemo(() => {
+    const map: Record<string, Record<string, { pnl: number; trades: number }>> =
+      {};
+    for (const t of filteredTrades) {
+      if (t.status === "OPEN") continue;
+      const d = toNyDate(t.entryTime);
+      if (!d) continue;
+      map[d] ??= {};
+      map[d][t.accountId] ??= { pnl: 0, trades: 0 };
+      map[d][t.accountId].pnl =
+        Math.round((map[d][t.accountId].pnl + t.netPnl) * 100) / 100;
+      map[d][t.accountId].trades += 1;
+    }
+    return map;
+  }, [filteredTrades]);
+
+  const breachByDate = useMemo(() => {
+    const map: Record<string, Array<{ accountId: string; reason: string }>> = {};
+    for (const [accountId, info] of Object.entries(breachInfoByAccount)) {
+      if (!info.breached || !info.breachNyDate) continue;
+      if (accountFilter !== "ALL" && accountFilter !== accountId) continue;
+      map[info.breachNyDate] ??= [];
+      map[info.breachNyDate].push({
+        accountId,
+        reason: info.reason ?? "Breached",
+      });
+    }
+    return map;
+  }, [breachInfoByAccount, accountFilter]);
 
   const year = cursorDate.getFullYear();
   const month = cursorDate.getMonth();
@@ -179,16 +318,27 @@ export function CalendarTab({
 
   const selectedDayTrades = useMemo(() => {
     if (!selectedDateStr) return [];
-    return trades.filter((t) => {
-      const d = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "America/New_York",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(new Date(t.entryTime));
-      return d === selectedDateStr;
-    });
-  }, [selectedDateStr, trades]);
+    return filteredTrades.filter((t) => toNyDate(t.entryTime) === selectedDateStr);
+  }, [selectedDateStr, filteredTrades]);
+
+  const selectedDayAccounts = useMemo(() => {
+    if (!selectedDateStr) return [];
+    const perAccount = dayAccountMap[selectedDateStr] ?? {};
+    const breaches = breachByDate[selectedDateStr] ?? [];
+    const ids = new Set([
+      ...Object.keys(perAccount),
+      ...breaches.map((b) => b.accountId),
+    ]);
+    return Array.from(ids)
+      .map((id) => ({
+        id,
+        meta: accountMeta.get(id),
+        pnl: perAccount[id]?.pnl ?? 0,
+        trades: perAccount[id]?.trades ?? 0,
+        breach: breaches.find((b) => b.accountId === id) ?? null,
+      }))
+      .filter((row) => row.meta);
+  }, [selectedDateStr, dayAccountMap, breachByDate, accountMeta]);
 
   const gridTemplateClass = showWeekends
     ? "grid-cols-[repeat(7,minmax(0,1fr))_minmax(96px,1.2fr)]"
@@ -268,6 +418,66 @@ export function CalendarTab({
               </button>
             </div>
           </div>
+        </div>
+
+        {/* Overall Account Filter + Account Legend */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
+          <LiquidSelect
+            ariaLabel="Filter akun kalender"
+            value={accountFilter}
+            onChange={setAccountFilter}
+            className="w-full sm:w-64 shrink-0"
+            triggerClassName="liquid-pill h-9 px-3.5 rounded-full text-xs font-semibold"
+            menuMinWidth={240}
+            options={[
+              { value: "ALL", label: "Semua Akun (Overall)" },
+              ...accounts.map((acc) => {
+                const meta = accountMeta.get(acc.id);
+                const statusLabel = meta
+                  ? LIFECYCLE_STATUS_META[meta.status].shortLabel
+                  : "";
+                return {
+                  value: acc.id,
+                  label: acc.name,
+                  sublabel: [statusLabel, acc.firmName]
+                    .filter(Boolean)
+                    .join(" • "),
+                };
+              }),
+            ]}
+          />
+          {accountFilter === "ALL" && accounts.length > 1 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {accounts.map((acc) => {
+                const meta = accountMeta.get(acc.id);
+                if (!meta) return null;
+                return (
+                  <button
+                    key={acc.id}
+                    type="button"
+                    onClick={() => setAccountFilter(acc.id)}
+                    title={`${acc.name} • ${LIFECYCLE_STATUS_META[meta.status].label}`}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full liquid-pill text-[10px] font-semibold cursor-pointer"
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full shrink-0"
+                      style={{ background: meta.color }}
+                    />
+                    <span
+                      className={`max-w-[110px] truncate ${
+                        meta.status === "BREACHED" ? "line-through opacity-70" : ""
+                      }`}
+                    >
+                      {acc.name}
+                    </span>
+                    {meta.status === "BREACHED" && (
+                      <ShieldAlert className="h-3 w-3 text-rose-400 shrink-0" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Enriched Monthly Summary Strip */}
@@ -437,6 +647,10 @@ export function CalendarTab({
                       const isSelected = selectedDateStr === cell.dateStr;
                       const isTodayNy = cell.dateStr === todayNy.dateStr;
                       const dayNews = eventsByNyDate[cell.dateStr] ?? [];
+                      const dayBreaches = breachByDate[cell.dateStr] ?? [];
+                      const dayAccountIds = Object.keys(
+                        dayAccountMap[cell.dateStr] ?? {}
+                      );
 
                       // Dynamic heatmap intensity proportional to monthly peak
                       const rawRatio =
@@ -484,14 +698,16 @@ export function CalendarTab({
                           } ${
                             isSelected
                               ? "ring-2 ring-[var(--accent-primary)] scale-[1.015]"
+                              : dayBreaches.length > 0
+                              ? "ring-1 ring-rose-500/80"
                               : isTodayNy
                               ? "ring-1 ring-teal-400/75"
                               : ""
                           }`}
                         >
-                          {/* Top Row: Day Number + Today NY Tag + News Dots */}
+                          {/* Top Row: Day Number + Account Dots + Breach + News Dots */}
                           <div className="flex items-center justify-between w-full gap-0.5">
-                            <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-1 min-w-0">
                               <span
                                 className={`text-[11px] sm:text-xs font-mono font-semibold ${
                                   isTodayNy
@@ -501,33 +717,67 @@ export function CalendarTab({
                               >
                                 {cell.dayNum}
                               </span>
-                              {isTodayNy && !showWeekends && (
-                                <span className="hidden sm:inline text-[9px] font-mono font-bold uppercase tracking-wider text-teal-400">
-                                  NY
-                                </span>
-                              )}
+                              {accountFilter === "ALL" &&
+                                dayAccountIds.length > 0 && (
+                                  <div
+                                    className="flex items-center -space-x-0.5"
+                                    title={dayAccountIds
+                                      .map(
+                                        (id) =>
+                                          accountMeta.get(id)?.account.name ?? ""
+                                      )
+                                      .join(" • ")}
+                                  >
+                                    {dayAccountIds.slice(0, 3).map((id) => (
+                                      <span
+                                        key={id}
+                                        className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full ring-1 ring-black/30"
+                                        style={{
+                                          background:
+                                            accountMeta.get(id)?.color ?? "#94a3b8",
+                                        }}
+                                      />
+                                    ))}
+                                  </div>
+                                )}
                             </div>
 
-                            {dayNews.length > 0 && (
-                              <div
-                                className="flex items-center gap-0.5 sm:gap-1"
-                                title={dayNews
-                                  .map(
-                                    (e) =>
-                                      `${
-                                        e.impact === "High" ? "🔴" : "🟠"
-                                      } ${e.title}`
-                                  )
-                                  .join(" • ")}
-                              >
-                                {dayNews.some((e) => e.impact === "High") && (
-                                  <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.8)]" />
-                                )}
-                                {dayNews.some((e) => e.impact === "Medium") && (
-                                  <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.75)]" />
-                                )}
-                              </div>
-                            )}
+                            <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+                              {dayBreaches.length > 0 && (
+                                <span
+                                  title={dayBreaches
+                                    .map(
+                                      (b) =>
+                                        `${accountMeta.get(b.accountId)?.account.name ?? "Akun"} BREACHED — ${b.reason}`
+                                    )
+                                    .join(" • ")}
+                                  className="inline-flex items-center gap-0.5 px-1 sm:px-1.5 py-0.5 rounded-full bg-rose-500/90 text-white text-[8px] sm:text-[9px] font-mono font-bold leading-none"
+                                >
+                                  <ShieldAlert className="h-2.5 w-2.5" />
+                                  <span className="hidden sm:inline">BREACH</span>
+                                </span>
+                              )}
+                              {dayNews.length > 0 && (
+                                <div
+                                  className="flex items-center gap-0.5 sm:gap-1"
+                                  title={dayNews
+                                    .map(
+                                      (e) =>
+                                        `${
+                                          e.impact === "High" ? "🔴" : "🟠"
+                                        } ${e.title}`
+                                    )
+                                    .join(" • ")}
+                                >
+                                  {dayNews.some((e) => e.impact === "High") && (
+                                    <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.8)]" />
+                                  )}
+                                  {dayNews.some((e) => e.impact === "Medium") && (
+                                    <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.75)]" />
+                                  )}
+                                </div>
+                              )}
+                            </div>
                           </div>
 
                           {/* Middle / Bottom PnL Content */}
@@ -712,6 +962,61 @@ export function CalendarTab({
               </div>
             )}
 
+          {selectedDateStr && selectedDayAccounts.length > 0 && (
+            <div className="mt-4 space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+                Akun yang Ditradingkan
+              </div>
+              {selectedDayAccounts.map((row) => (
+                <div
+                  key={row.id}
+                  className={`p-3 rounded-2xl liquid-glass-subtle ${
+                    row.breach ? "border-rose-400/50!" : ""
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full shrink-0"
+                        style={{ background: row.meta!.color }}
+                      />
+                      <span className="text-xs font-bold text-[var(--ink-primary)] truncate">
+                        {row.meta!.account.name}
+                      </span>
+                      <span
+                        className={`shrink-0 px-2 py-0.5 rounded-full text-[9px] font-mono font-bold border ${statusBadgeClass(
+                          row.meta!.status
+                        )}`}
+                      >
+                        {LIFECYCLE_STATUS_META[row.meta!.status].shortLabel}
+                      </span>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div
+                        className="text-xs font-bold font-mono tabular-nums"
+                        style={{
+                          color:
+                            row.pnl >= 0 ? "var(--pnl-pos)" : "var(--pnl-neg)",
+                        }}
+                      >
+                        {formatUsd(row.pnl, true)}
+                      </div>
+                      <div className="text-[10px] font-mono text-[var(--ink-muted)]">
+                        {row.trades} trade
+                      </div>
+                    </div>
+                  </div>
+                  {row.breach && (
+                    <div className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-rose-400">
+                      <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                      Breach di hari ini — {row.breach.reason}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
           {!selectedDateStr ? (
             <div className="mt-6 text-center text-sm text-[var(--ink-muted)] py-14 border border-dashed border-[var(--glass-border)] rounded-2xl liquid-glass-subtle">
               Pilih tanggal pada kalender untuk membuka catatan eksekusi harian.
@@ -776,6 +1081,28 @@ export function CalendarTab({
                       {formatPoints(t.pointsCaptured)} • {formatR(t.rMultiple)}
                     </span>
                   </div>
+                  {accountMeta.get(t.accountId) && (
+                    <div className="mt-2 flex items-center gap-1.5 text-[10px] min-w-0">
+                      <span
+                        className="h-2 w-2 rounded-full shrink-0"
+                        style={{ background: accountMeta.get(t.accountId)!.color }}
+                      />
+                      <span className="font-semibold text-[var(--ink-secondary)] truncate">
+                        {accountMeta.get(t.accountId)!.account.name}
+                      </span>
+                      <span
+                        className={`shrink-0 px-1.5 py-0.5 rounded-full font-mono font-bold border ${statusBadgeClass(
+                          accountMeta.get(t.accountId)!.status
+                        )}`}
+                      >
+                        {
+                          LIFECYCLE_STATUS_META[
+                            accountMeta.get(t.accountId)!.status
+                          ].shortLabel
+                        }
+                      </span>
+                    </div>
+                  )}
                   {t.notes && (
                     <p className="text-xs text-[var(--ink-secondary)] mt-2 line-clamp-2">
                       {t.notes}

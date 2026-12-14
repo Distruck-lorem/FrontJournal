@@ -792,6 +792,103 @@ export function canPromoteEvalToFunded(
   );
 }
 
+export interface BreachEventInfo {
+  breached: boolean;
+  reason: string | null;
+  breachNyDate: string | null;
+  breachTradeTime: string | null;
+  isManual: boolean;
+}
+
+const NO_BREACH: BreachEventInfo = {
+  breached: false,
+  reason: null,
+  breachNyDate: null,
+  breachTradeTime: null,
+  isManual: false,
+};
+
+/**
+ * Detects whether an account has breached its rules and pinpoints the exact
+ * trade / NY trading day that triggered the breach (for calendar overlays).
+ * When `assumeBreached` is true (account manually marked BREACHED) but no
+ * rule-based breach is found, falls back to the last traded day.
+ */
+export function detectBreachEvent(
+  trades: RuleTradeSample[],
+  initialBalance: number,
+  rules: AccountRulesConfig,
+  options: { assumeBreached?: boolean; referenceNow?: Date } = {}
+): BreachEventInfo {
+  const referenceNow = options.referenceNow ?? new Date();
+  const closed = trades
+    .filter((t) => t.status !== "OPEN")
+    .sort(
+      (a, b) =>
+        new Date(a.exitTime || a.entryTime).getTime() -
+        new Date(b.exitTime || b.entryTime).getTime()
+    );
+
+  const tradeTimeIso = (t: RuleTradeSample): string => {
+    const raw = t.exitTime || t.entryTime;
+    const d = typeof raw === "string" ? new Date(raw) : raw;
+    return Number.isNaN(d.getTime()) ? String(raw) : d.toISOString();
+  };
+
+  const full = evaluateAccountRules(closed, initialBalance, rules, referenceNow);
+
+  if (full.overallStatus === "BREACHED") {
+    if (full.isMaxDrawdownBreached || full.isDailyLossHardBreached) {
+      for (let i = 1; i <= closed.length; i++) {
+        const partial = evaluateAccountRules(
+          closed.slice(0, i),
+          initialBalance,
+          rules,
+          referenceNow
+        );
+        if (partial.isMaxDrawdownBreached || partial.isDailyLossHardBreached) {
+          const trigger = closed[i - 1];
+          return {
+            breached: true,
+            reason: partial.isMaxDrawdownBreached
+              ? `Loss Breach (${rules.drawdownType.replace("_", " ")})`
+              : "Daily Loss Limit (Hard Breach)",
+            breachNyDate: toNyDateStr(trigger.exitTime || trigger.entryTime),
+            breachTradeTime: tradeTimeIso(trigger),
+            isManual: false,
+          };
+        }
+      }
+    }
+
+    const last = closed[closed.length - 1];
+    return {
+      breached: true,
+      reason: full.isMaxDaysExceeded
+        ? `Batas Waktu ${rules.maxTradingDays} Hari Terlewati`
+        : "Rule Akun Dilanggar",
+      breachNyDate: last
+        ? toNyDateStr(last.exitTime || last.entryTime)
+        : toNyDateStr(referenceNow),
+      breachTradeTime: last ? tradeTimeIso(last) : null,
+      isManual: false,
+    };
+  }
+
+  if (options.assumeBreached) {
+    const last = closed[closed.length - 1];
+    return {
+      breached: true,
+      reason: "Ditandai Breached (Manual)",
+      breachNyDate: last ? toNyDateStr(last.exitTime || last.entryTime) : null,
+      breachTradeTime: last ? tradeTimeIso(last) : null,
+      isManual: true,
+    };
+  }
+
+  return NO_BREACH;
+}
+
 export function shouldShowPromoteBanner(
   account: { accountType: string; lifecycleStatus?: string | null } | null | undefined,
   rulesEval: Pick<AccountRulesEvaluation, "overallStatus"> | null | undefined

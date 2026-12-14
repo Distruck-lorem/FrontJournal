@@ -104,6 +104,11 @@ export const PROP_TX_STATUS_META: Record<
   DENIED: { label: "Ditolak", tone: "rose" },
 };
 
+/** Breached & archived accounts are retired: hidden from the active workspace, kept in Calendar & Prop Hub. */
+export function isRetiredLifecycle(status: string | null | undefined): boolean {
+  return status === "BREACHED" || status === "ARCHIVED";
+}
+
 export function isExpenseTx(txType: PropTxType): boolean {
   return txType !== "PAYOUT";
 }

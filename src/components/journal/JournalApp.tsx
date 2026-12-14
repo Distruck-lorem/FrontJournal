@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity,
@@ -18,20 +18,26 @@ import {
   Loader2,
   LogOut,
   Plus,
+  ShieldAlert,
   SlidersHorizontal,
   X,
 } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
 import {
+  detectBreachEvent,
   evaluateAccountRules,
   shouldShowPromoteBanner,
+  type BreachEventInfo,
 } from "@/lib/account-rules";
 import {
   buildWeeklyNewsDigest,
   computeNewsLeakageSummary,
   type EconomicNewsItem,
 } from "@/lib/economic-news";
-import type { PropFirmTransactionItem } from "@/lib/prop-hub";
+import {
+  isRetiredLifecycle,
+  type PropFirmTransactionItem,
+} from "@/lib/prop-hub";
 import { classifyNySession, computeAnalyticsSummary } from "@/lib/futures-math";
 import type {
   DraftTradePrefill,
@@ -176,13 +182,14 @@ export function JournalApp({
     const json = (await res.json()) as JournalBootstrapData;
     setData(json);
     setSelectedAccountId((prev) => {
-      if (
-        prev &&
-        (prev === "ALL" || json.accounts.some((a) => a.id === prev))
-      ) {
+      // Breached / archived accounts are retired from the active workspace
+      const active = json.accounts.filter(
+        (a) => !isRetiredLifecycle(a.lifecycleStatus)
+      );
+      if (prev && (prev === "ALL" || active.some((a) => a.id === prev))) {
         return prev;
       }
-      return json.accounts[0]?.id ?? "ALL";
+      return active[0]?.id ?? "ALL";
     });
     setLoading(false);
   }, [router]);
@@ -231,21 +238,54 @@ export function JournalApp({
     }
   }, [fetchJournal, fetchNews, fetchPropTransactions]);
 
+  const activeAccounts = useMemo(
+    () =>
+      data
+        ? data.accounts.filter((a) => !isRetiredLifecycle(a.lifecycleStatus))
+        : [],
+    [data]
+  );
+
   const activeAccount = useMemo(() => {
     if (!data) return null;
     if (selectedAccountId === "ALL") return null;
     return (
-      data.accounts.find((a) => a.id === selectedAccountId) ??
-      data.accounts[0] ??
+      activeAccounts.find((a) => a.id === selectedAccountId) ??
+      activeAccounts[0] ??
       null
     );
-  }, [data, selectedAccountId]);
+  }, [data, selectedAccountId, activeAccounts]);
 
+  // Workspace (Dashboard, Jurnal, Playbook) only shows active accounts.
+  // Breached/archived account trades stay visible in the overall Calendar.
   const visibleTrades = useMemo(() => {
     if (!data) return [];
-    if (!selectedAccountId || selectedAccountId === "ALL") return data.trades;
-    return data.trades.filter((t) => t.accountId === selectedAccountId);
-  }, [data, selectedAccountId]);
+    if (activeAccount) {
+      return data.trades.filter((t) => t.accountId === activeAccount.id);
+    }
+    const activeIds = new Set(activeAccounts.map((a) => a.id));
+    return data.trades.filter((t) => activeIds.has(t.accountId));
+  }, [data, activeAccount, activeAccounts]);
+
+  const breachInfoByAccount = useMemo(() => {
+    const map: Record<string, BreachEventInfo> = {};
+    if (!data) return map;
+    for (const acc of data.accounts) {
+      const accTrades = data.trades
+        .filter((t) => t.accountId === acc.id)
+        .map((t) => ({
+          entryTime: t.entryTime,
+          exitTime: t.exitTime,
+          status: t.status,
+          netPnl: t.netPnl,
+        }));
+      const info = detectBreachEvent(accTrades, acc.initialBalance, acc.rules, {
+        assumeBreached: acc.lifecycleStatus === "BREACHED",
+      });
+      if (info.breached) map[acc.id] = info;
+    }
+    return map;
+  }, [data]);
 
   const mistakeTagSet = useMemo(() => {
     if (!data) return new Set<string>();
@@ -257,7 +297,7 @@ export function JournalApp({
   const summary = useMemo(() => {
     const initialBal = activeAccount
       ? activeAccount.initialBalance
-      : data?.accounts.reduce((acc, a) => acc + a.initialBalance, 0) ?? 50000;
+      : activeAccounts.reduce((acc, a) => acc + a.initialBalance, 0) || 50000;
 
     return computeAnalyticsSummary(
       visibleTrades.map((t) => ({
@@ -277,7 +317,7 @@ export function JournalApp({
       })),
       initialBal
     );
-  }, [visibleTrades, activeAccount, data, mistakeTagSet]);
+  }, [visibleTrades, activeAccount, activeAccounts, mistakeTagSet]);
 
   const rulesEval = useMemo(() => {
     if (!activeAccount) return null;
@@ -320,6 +360,96 @@ export function JournalApp({
     Boolean(activeAccount) &&
     shouldShowPromoteBanner(activeAccount, rulesEval) &&
     !dismissedPromoteIds[activeAccount!.id];
+
+  // Auto-move breached EVAL/FUNDED accounts into the BREACHED lifecycle phase
+  const [breachNotices, setBreachNotices] = useState<
+    Array<{
+      accountId: string;
+      name: string;
+      reason: string;
+      breachNyDate: string | null;
+    }>
+  >([]);
+  const [calendarFocusDate, setCalendarFocusDate] = useState<string | null>(
+    null
+  );
+  const autoBreachHandled = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!data) return;
+    const toBreach = data.accounts.filter((acc) => {
+      if (
+        acc.lifecycleStatus !== "EVAL_ACTIVE" &&
+        acc.lifecycleStatus !== "FUNDED_ACTIVE"
+      ) {
+        return false;
+      }
+      const info = breachInfoByAccount[acc.id];
+      if (!info || !info.breached || info.isManual) return false;
+      if (autoBreachHandled.current.has(acc.id)) return false;
+      try {
+        // Respect manual re-activation after a previous auto-breach
+        if (localStorage.getItem(`fj-auto-breached-${acc.id}`) === "1") {
+          return false;
+        }
+      } catch {
+        // ignore
+      }
+      return true;
+    });
+
+    if (toBreach.length === 0) return;
+    toBreach.forEach((acc) => autoBreachHandled.current.add(acc.id));
+
+    void (async () => {
+      const notices: typeof breachNotices = [];
+      for (const acc of toBreach) {
+        try {
+          const res = await fetch("/api/accounts", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: acc.id, lifecycleStatus: "BREACHED" }),
+          });
+          if (!res.ok) continue;
+          try {
+            localStorage.setItem(`fj-auto-breached-${acc.id}`, "1");
+          } catch {
+            // ignore
+          }
+          const info = breachInfoByAccount[acc.id];
+          notices.push({
+            accountId: acc.id,
+            name: acc.name,
+            reason: info?.reason ?? "Rule akun dilanggar",
+            breachNyDate: info?.breachNyDate ?? null,
+          });
+        } catch {
+          // Non-fatal; retried on next load
+          autoBreachHandled.current.delete(acc.id);
+        }
+      }
+      if (notices.length > 0) {
+        setBreachNotices((prev) => [
+          ...prev.filter(
+            (p) => !notices.some((n) => n.accountId === p.accountId)
+          ),
+          ...notices,
+        ]);
+        await fetchJournal();
+      }
+    })();
+  }, [data, breachInfoByAccount, fetchJournal]);
+
+  const tradeModalAccounts = useMemo(() => {
+    if (!data) return [];
+    if (editingTrade) {
+      const owner = data.accounts.find((a) => a.id === editingTrade.accountId);
+      if (owner && isRetiredLifecycle(owner.lifecycleStatus)) {
+        return [...activeAccounts, owner];
+      }
+    }
+    return activeAccounts.length > 0 ? activeAccounts : data.accounts;
+  }, [data, activeAccounts, editingTrade]);
 
   useEffect(() => {
     if (!promoteSuccessNotice) return;
@@ -638,13 +768,21 @@ export function JournalApp({
                 triggerClassName="liquid-pill h-9 px-3.5 rounded-full text-xs font-semibold"
                 menuMinWidth={220}
                 options={[
-                  ...data.accounts.map((acc) => ({
+                  ...activeAccounts.map((acc) => ({
                     value: acc.id,
                     label: acc.name,
                     sublabel: acc.firmName || undefined,
                   })),
-                  ...(data.accounts.length > 1
-                    ? [{ value: "ALL", label: "Semua Akun Digabung" }]
+                  ...(activeAccounts.length > 1 || activeAccounts.length === 0
+                    ? [
+                        {
+                          value: "ALL",
+                          label:
+                            activeAccounts.length === 0
+                              ? "Tidak Ada Akun Aktif"
+                              : "Semua Akun Aktif",
+                        },
+                      ]
                     : []),
                 ]}
               />
@@ -787,6 +925,99 @@ export function JournalApp({
 
       {/* Main Translucent Glass Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 relative z-10 space-y-4 sm:space-y-5">
+        {/* Auto-Breach Notice Banner */}
+        {breachNotices.map((notice) => (
+          <div
+            key={notice.accountId}
+            className="liquid-glass px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 border-rose-400/50!"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="h-10 w-10 rounded-full bg-rose-500/20 border border-rose-400/45 text-rose-400 flex items-center justify-center shrink-0">
+                <ShieldAlert className="h-5 w-5" />
+              </div>
+              <div className="text-xs min-w-0">
+                <div className="font-bold text-[var(--ink-primary)] flex flex-wrap items-center gap-2">
+                  <span>Akun &ldquo;{notice.name}&rdquo; terdeteksi Breach</span>
+                  <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-400/40 font-mono text-[10px]">
+                    FASE BREACHED
+                  </span>
+                </div>
+                <div className="text-[var(--ink-secondary)] mt-0.5">
+                  {notice.reason}
+                  {notice.breachNyDate ? ` pada ${notice.breachNyDate} (ET)` : ""}.
+                  Akun dikosongkan dari workspace aktif, tapi seluruh trade-nya
+                  tetap tercatat di Kalender PnL.
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setCalendarFocusDate(notice.breachNyDate);
+                  setActiveTab("calendar");
+                }}
+                className="liquid-pill px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer"
+              >
+                Lihat di Kalender
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingAccount(null);
+                  setAccountModalOpen(true);
+                }}
+                className="liquid-cta px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Akun Baru
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setBreachNotices((prev) =>
+                    prev.filter((p) => p.accountId !== notice.accountId)
+                  )
+                }
+                aria-label="Tutup notifikasi breach"
+                className="liquid-pill h-8 w-8 rounded-full inline-flex items-center justify-center cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        ))}
+
+        {/* No Active Account Empty State */}
+        {activeAccounts.length === 0 &&
+          data.accounts.length > 0 &&
+          (activeTab === "dashboard" || activeTab === "trades") && (
+            <div className="liquid-glass p-6 sm:p-7 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div>
+                <h3 className="text-base font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
+                  Belum ada akun aktif
+                </h3>
+                <p className="text-xs text-[var(--ink-secondary)] mt-1 max-w-2xl">
+                  Semua akun sedang di fase Breached / Arsip. Riwayatnya tetap
+                  aman di Kalender PnL & Prop Firm Hub. Buat akun baru untuk
+                  mulai mencatat lagi.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingAccount(null);
+                  setAccountModalOpen(true);
+                }}
+                className="liquid-cta px-5 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Plus className="h-4 w-4" />
+                Buat Akun Baru
+              </button>
+            </div>
+          )}
+
         {/* Promotion Success Toast Banner */}
         {promoteSuccessNotice && (
           <div className="liquid-glass px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 border-emerald-400/45!">
@@ -956,8 +1187,10 @@ export function JournalApp({
 
         {activeTab === "calendar" && (
           <CalendarTab
-            summary={summary}
-            trades={visibleTrades}
+            trades={data.trades}
+            accounts={data.accounts}
+            breachInfoByAccount={breachInfoByAccount}
+            focusDate={calendarFocusDate}
             eventsByNyDate={newsDigest.eventsByNyDate}
             onSelectTrade={(trd) => {
               setPreviewTrade(trd);
@@ -1096,8 +1329,8 @@ export function JournalApp({
         open={tradeModalOpen}
         onClose={() => setTradeModalOpen(false)}
         onSaved={fetchJournal}
-        accounts={data.accounts}
-        activeAccountId={selectedAccountId}
+        accounts={tradeModalAccounts}
+        activeAccountId={activeAccount?.id ?? "ALL"}
         playbooks={data.playbooks}
         tags={data.tags}
         editingTrade={editingTrade}

@@ -3,6 +3,7 @@ import {
   DEFAULT_CUSTOM_RULES,
   buildDefaultFundedRules,
   canPromoteEvalToFunded,
+  detectBreachEvent,
   evaluateAccountRules,
   shouldShowPromoteBanner,
   suggestFundedAccountName,
@@ -178,6 +179,51 @@ describe("Customizable Account Rules Engine", () => {
     expect(fundedRules.maxDrawdownUsd).toBe(2000);
     expect(fundedRules.dailyLossEnabled).toBe(true);
     expect(fundedRules.profitSplitPercent).toBe(80);
+  });
+
+  it("pinpoints the exact NY trading day and reason of an intraday trailing breach", () => {
+    const rules: AccountRulesConfig = {
+      ...DEFAULT_CUSTOM_RULES,
+      maxDrawdownEnabled: true,
+      drawdownType: "INTRADAY_TRAILING",
+      maxDrawdownUsd: 1000,
+      drawdownLockEnabled: true,
+      drawdownLockBufferUsd: 0,
+    };
+
+    const info = detectBreachEvent(
+      [
+        { entryTime: "2026-12-10T15:00:00Z", status: "WIN", netPnl: 600 },
+        { entryTime: "2026-12-11T15:00:00Z", status: "LOSS", netPnl: -500 },
+        // Breach trade: equity 24,000 <= floor 24,600 on Dec 14 (NY)
+        { entryTime: "2026-12-14T15:30:00Z", status: "LOSS", netPnl: -1100 },
+        { entryTime: "2026-12-14T16:30:00Z", status: "LOSS", netPnl: -50 },
+      ],
+      25000,
+      rules
+    );
+
+    expect(info.breached).toBe(true);
+    expect(info.isManual).toBe(false);
+    expect(info.breachNyDate).toBe("2026-12-14");
+    expect(info.reason).toContain("Loss Breach");
+
+    const healthy = detectBreachEvent(
+      [{ entryTime: "2026-12-10T15:00:00Z", status: "WIN", netPnl: 300 }],
+      25000,
+      rules
+    );
+    expect(healthy.breached).toBe(false);
+
+    const manual = detectBreachEvent(
+      [{ entryTime: "2026-12-10T15:00:00Z", status: "WIN", netPnl: 300 }],
+      25000,
+      rules,
+      { assumeBreached: true }
+    );
+    expect(manual.breached).toBe(true);
+    expect(manual.isManual).toBe(true);
+    expect(manual.breachNyDate).toBe("2026-12-10");
   });
 
   it("checks eval-to-funded promotion eligibility accurately", () => {
