@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   FileSpreadsheet,
@@ -16,6 +16,7 @@ import {
   type BrokerPreset,
   type CustomColumnMapping,
 } from "@/lib/csv-importers";
+import { isRetiredLifecycle } from "@/lib/prop-hub";
 import type { JournalAccount } from "@/types/journal";
 import { formatUsd } from "./formatters";
 import { LiquidSelect } from "@/components/ui/LiquidSelect";
@@ -40,10 +41,28 @@ export function ImportAccountsTab({
   onCreateAccount,
   onEditAccount,
 }: ImportAccountsTabProps) {
+  const activeAccounts = useMemo(
+    () => accounts.filter((a) => !isRetiredLifecycle(a.lifecycleStatus)),
+    [accounts]
+  );
+
   const defaultTargetId =
-    activeAccountId !== "ALL" ? activeAccountId : accounts[0]?.id ?? "";
+    activeAccountId !== "ALL" &&
+    activeAccounts.some((a) => a.id === activeAccountId)
+      ? activeAccountId
+      : activeAccounts[0]?.id ?? "";
 
   const [targetAccountId, setTargetAccountId] = useState(defaultTargetId);
+
+  useEffect(() => {
+    if (
+      targetAccountId &&
+      activeAccounts.some((a) => a.id === targetAccountId)
+    ) {
+      return;
+    }
+    setTargetAccountId(defaultTargetId);
+  }, [activeAccounts, defaultTargetId, targetAccountId]);
   const [preset, setPreset] = useState<BrokerPreset>("AUTO");
   const [csvText, setCsvText] = useState("");
   const [customMap, setCustomMap] = useState<CustomColumnMapping>({
@@ -61,14 +80,14 @@ export function ImportAccountsTab({
 
   const parsedPreview = useMemo(() => {
     if (!csvText.trim()) return null;
-    const acc = accounts.find((a) => a.id === targetAccountId);
+    const acc = activeAccounts.find((a) => a.id === targetAccountId);
     return parseBrokerCsv(
       csvText,
       preset,
       preset === "CUSTOM" ? customMap : undefined,
       acc?.defaultFeePerSide
     );
-  }, [csvText, preset, customMap, targetAccountId, accounts]);
+  }, [csvText, preset, customMap, targetAccountId, activeAccounts]);
 
   function handleFileUpload(file: File) {
     const reader = new FileReader();
@@ -81,6 +100,13 @@ export function ImportAccountsTab({
 
   async function handleCommitImport() {
     if (!parsedPreview || parsedPreview.trades.length === 0) return;
+    const resolvedAccountId = targetAccountId || activeAccounts[0]?.id;
+    if (!resolvedAccountId) {
+      setImportFeedback(
+        "Belum ada akun aktif. Buat akun baru terlebih dahulu sebelum impor CSV."
+      );
+      return;
+    }
     setImporting(true);
     setImportFeedback(null);
     try {
@@ -88,7 +114,7 @@ export function ImportAccountsTab({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          accountId: targetAccountId || accounts[0]?.id,
+          accountId: resolvedAccountId,
           trades: parsedPreview.trades,
         }),
       });
@@ -167,10 +193,13 @@ export function ImportAccountsTab({
             ariaLabel="Impor ke Akun Trading"
             value={targetAccountId}
             onChange={setTargetAccountId}
+            disabled={activeAccounts.length === 0}
+            placeholder="Belum ada akun aktif — buat akun baru dulu"
             triggerClassName="liquid-input px-4 py-2.5 rounded-2xl text-xs font-semibold"
-            options={accounts.map((a) => ({
+            options={activeAccounts.map((a) => ({
               value: a.id,
               label: a.name,
+              sublabel: a.firmName || undefined,
             }))}
           />
         </div>
@@ -278,7 +307,11 @@ export function ImportAccountsTab({
               </span>
               <button
                 type="button"
-                disabled={importing || parsedPreview.trades.length === 0}
+                disabled={
+                  importing ||
+                  parsedPreview.trades.length === 0 ||
+                  activeAccounts.length === 0
+                }
                 onClick={() => void handleCommitImport()}
                 className="liquid-cta px-5 py-2.5 rounded-full font-bold text-xs inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
@@ -348,83 +381,95 @@ export function ImportAccountsTab({
             </div>
 
             <div className="space-y-3">
-              {accounts.map((a) => {
-                const r = a.rules;
-                const activeBadges: string[] = [];
-                if (r.profitTargetEnabled)
-                  activeBadges.push(`Pass $${r.profitTargetUsd.toLocaleString()}`);
-                if (r.consistencyEnabled)
-                  activeBadges.push(`Cons ≤${r.consistencyMaxPercent}%`);
-                if (r.maxDrawdownEnabled)
-                  activeBadges.push(
-                    `${r.drawdownType.replace("_", " ")} $${r.maxDrawdownUsd.toLocaleString()}`
-                  );
-                if (r.dailyLossEnabled)
-                  activeBadges.push(`DLL $${r.dailyLossLimitUsd.toLocaleString()}`);
-                if (r.minTradingDaysEnabled)
-                  activeBadges.push(`Min ${r.minTradingDays}d`);
-                if (r.maxContractsEnabled)
-                  activeBadges.push(
-                    `Max ${r.maxMiniContracts}NQ/${r.maxMicroContracts}MNQ`
-                  );
+              {activeAccounts.length === 0 ? (
+                <div className="liquid-glass-subtle p-5 rounded-2xl border border-dashed border-[var(--glass-border)] text-center space-y-1">
+                  <div className="text-xs font-semibold text-[var(--ink-primary)]">
+                    Belum ada akun aktif
+                  </div>
+                  <p className="text-[11px] text-[var(--ink-secondary)]">
+                    Akun yang sudah Breached atau Arsip disembunyikan dari sini
+                    dan tetap tersimpan di Prop Hub &amp; Kalender PnL.
+                  </p>
+                </div>
+              ) : (
+                activeAccounts.map((a) => {
+                  const r = a.rules;
+                  const activeBadges: string[] = [];
+                  if (r.profitTargetEnabled)
+                    activeBadges.push(`Pass $${r.profitTargetUsd.toLocaleString()}`);
+                  if (r.consistencyEnabled)
+                    activeBadges.push(`Cons ≤${r.consistencyMaxPercent}%`);
+                  if (r.maxDrawdownEnabled)
+                    activeBadges.push(
+                      `${r.drawdownType.replace("_", " ")} $${r.maxDrawdownUsd.toLocaleString()}`
+                    );
+                  if (r.dailyLossEnabled)
+                    activeBadges.push(`DLL $${r.dailyLossLimitUsd.toLocaleString()}`);
+                  if (r.minTradingDaysEnabled)
+                    activeBadges.push(`Min ${r.minTradingDays}d`);
+                  if (r.maxContractsEnabled)
+                    activeBadges.push(
+                      `Max ${r.maxMiniContracts}NQ/${r.maxMicroContracts}MNQ`
+                    );
 
-                return (
-                  <div
-                    key={a.id}
-                    className="liquid-glass-subtle p-4 space-y-2.5 hover:bg-[var(--glass-bg-hover)]"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-bold text-[var(--ink-primary)]">
-                          {a.name}
+                  return (
+                    <div
+                      key={a.id}
+                      className="liquid-glass-subtle p-4 space-y-2.5 hover:bg-[var(--glass-bg-hover)]"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="text-sm font-bold text-[var(--ink-primary)]">
+                            {a.name}
+                          </div>
+                          <div className="text-[11px] font-mono tabular-nums text-[var(--ink-secondary)] mt-0.5">
+                            Modal {formatUsd(a.initialBalance)} • {a.defaultSymbol}{" "}
+                            (${a.defaultFeePerSide}/sisi) • Split{" "}
+                            {r.profitSplitPercent}%
+                          </div>
                         </div>
-                        <div className="text-[11px] font-mono tabular-nums text-[var(--ink-secondary)] mt-0.5">
-                          Modal {formatUsd(a.initialBalance)} • {a.defaultSymbol}{" "}
-                          (${a.defaultFeePerSide}/sisi) • Split{" "}
-                          {r.profitSplitPercent}%
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onEditAccount(a)}
-                          className="liquid-pill px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <SlidersHorizontal className="h-3 w-3 text-[var(--accent-primary)]" />
-                          Edit Rules
-                        </button>
-                        {accounts.length > 1 && (
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            onClick={() => void handleDeleteAccount(a.id)}
-                            className="liquid-pill p-1.5 rounded-full cursor-pointer"
-                            style={{ color: "var(--pnl-neg)" }}
+                            onClick={() => onEditAccount(a)}
+                            className="liquid-pill px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <SlidersHorizontal className="h-3 w-3 text-[var(--accent-primary)]" />
+                            Edit Rules
                           </button>
+                          {accounts.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteAccount(a.id)}
+                              className="liquid-pill p-1.5 rounded-full cursor-pointer"
+                              style={{ color: "var(--pnl-neg)" }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {activeBadges.length > 0 ? (
+                          activeBadges.map((b) => (
+                            <span
+                              key={b}
+                              className="liquid-pill px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold text-[var(--ink-secondary)]"
+                            >
+                              {b}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-[11px] text-[var(--ink-muted)] italic">
+                            Mode bebas (semua rule OFF)
+                          </span>
                         )}
                       </div>
                     </div>
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {activeBadges.length > 0 ? (
-                        activeBadges.map((b) => (
-                          <span
-                            key={b}
-                            className="liquid-pill px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold text-[var(--ink-secondary)]"
-                          >
-                            {b}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-[11px] text-[var(--ink-muted)] italic">
-                          Mode bebas (semua rule OFF)
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
 
             <button
