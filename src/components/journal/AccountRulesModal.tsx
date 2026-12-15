@@ -79,6 +79,7 @@ export function AccountRulesModal({
   const [rules, setRules] = useState<AccountRulesConfig>({
     ...DEFAULT_CUSTOM_RULES,
   });
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -112,23 +113,18 @@ export function AccountRulesModal({
       setDefaultFeePerSide("0.62");
       setRules({ ...DEFAULT_CUSTOM_RULES });
     }
+    setSelectedPresetId(null);
   }, [open, editingAccount]);
 
   function applyTemplate(tpl: PropRuleTemplate) {
-    if (!editingAccount || !name.trim()) {
-      setName(tpl.id === "custom_blank" ? "Akun Trading Custom" : tpl.label);
+    setSelectedPresetId(tpl.id);
+    if (!editingAccount && !name.trim()) {
+      setName(tpl.id === "custom_blank" ? "Akun Custom" : `Akun ${tpl.label}`);
     }
     setAccountType(tpl.accountType);
     setLifecycleStatus(
       tpl.accountType === "prop_funded" ? "FUNDED_ACTIVE" : "EVAL_ACTIVE"
     );
-    if (tpl.id !== "custom_blank" && !firmName.trim()) {
-      const guessedFirm =
-        PROP_FIRM_PRESETS.find((p) =>
-          tpl.label.toLowerCase().includes(p.toLowerCase().split(" ")[0])
-        ) ?? "";
-      if (guessedFirm) setFirmName(guessedFirm);
-    }
     setInitialBalance(String(tpl.initialBalance));
     setDefaultSymbol(tpl.defaultSymbol);
     setDefaultFeePerSide(String(tpl.defaultFeePerSide));
@@ -239,25 +235,36 @@ export function AccountRulesModal({
               </div>
             )}
 
-            {/* Quick-Fill Prop Firm Reference Templates */}
+            {/* Universal Account Size Presets */}
             <div className="liquid-glass-subtle p-4">
               <div className="flex items-center gap-2 text-xs font-bold text-[var(--ink-primary)] mb-2.5">
                 <Sparkles className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                Isi Cepat dari Referensi Prop Firm (Opsional — Semua Tetap Bisa
-                Diedit Bebas)
+                Preset Ukuran Akun (Opsional — Semua Rule Tetap Bisa Diedit
+                Bebas)
               </div>
-              <div className="flex flex-wrap gap-2">
-                {PROP_RULE_TEMPLATES.map((tpl) => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => applyTemplate(tpl)}
-                    title={tpl.subtitle}
-                    className="liquid-pill px-3 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer"
-                  >
-                    {tpl.label}
-                  </button>
-                ))}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {PROP_RULE_TEMPLATES.map((tpl) => {
+                  const isActive = selectedPresetId === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => applyTemplate(tpl)}
+                      className={`px-3.5 py-2.5 rounded-2xl text-left transition cursor-pointer border ${
+                        isActive
+                          ? "bg-[var(--accent-primary)]/18 border-[var(--accent-primary)] text-[var(--ink-primary)] shadow-sm"
+                          : "liquid-pill border-[var(--glass-border-subtle)]"
+                      }`}
+                    >
+                      <div className="text-xs font-bold font-mono">
+                        {tpl.label}
+                      </div>
+                      <div className="text-[10px] text-[var(--ink-secondary)] mt-0.5 leading-snug">
+                        {tpl.subtitle}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
