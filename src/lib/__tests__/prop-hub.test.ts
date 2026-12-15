@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_CUSTOM_RULES } from "../account-rules";
 import {
   computePropHubSummary,
+  getAccountBadgeMeta,
+  isPracticeAccount,
   type PropFirmTransactionItem,
 } from "../prop-hub";
 import type { JournalAccount, JournalTrade } from "@/types/journal";
@@ -191,5 +193,55 @@ describe("computePropHubSummary", () => {
     expect(summary.remainingToBreakEvenUsd).toBe(150);
     expect(summary.isHouseMoney).toBe(false);
     expect(summary.roiPercent).toBe(-100);
+  });
+
+  it("excludes demo and hindsight practice accounts from Prop Hub portfolio counts and cashflow rows", () => {
+    const withPractice: JournalAccount[] = [
+      ...mockAccounts,
+      {
+        id: "acc-demo",
+        name: "Paper / Demo",
+        firmName: null,
+        accountType: "demo",
+        lifecycleStatus: "EVAL_ACTIVE",
+        initialBalance: 50000,
+        dailyLossLimit: null,
+        maxDrawdownLimit: null,
+        profitTarget: null,
+        rules: DEFAULT_CUSTOM_RULES,
+        defaultSymbol: "MNQ",
+        defaultFeePerSide: 0.62,
+      },
+      {
+        id: "acc-hindsight",
+        name: "Hindsight / Replay",
+        firmName: null,
+        accountType: "hindsight",
+        lifecycleStatus: "EVAL_ACTIVE",
+        initialBalance: 50000,
+        dailyLossLimit: null,
+        maxDrawdownLimit: null,
+        profitTarget: null,
+        rules: DEFAULT_CUSTOM_RULES,
+        defaultSymbol: "MNQ",
+        defaultFeePerSide: 0,
+      },
+    ];
+
+    expect(isPracticeAccount(withPractice[2])).toBe(true);
+    expect(isPracticeAccount(withPractice[3])).toBe(true);
+    expect(isPracticeAccount(withPractice[0])).toBe(false);
+
+    expect(getAccountBadgeMeta(withPractice[2]).shortLabel).toBe("Paper/Demo");
+    expect(getAccountBadgeMeta(withPractice[3]).shortLabel).toBe("Hindsight");
+
+    const summary = computePropHubSummary([], withPractice, []);
+    expect(summary.counts.totalAccounts).toBe(2);
+    expect(summary.counts.evalActive).toBe(1);
+    expect(summary.counts.fundedActive).toBe(1);
+    expect(summary.accountRows.map((r) => r.account.id)).toEqual([
+      "acc-eval",
+      "acc-funded",
+    ]);
   });
 });

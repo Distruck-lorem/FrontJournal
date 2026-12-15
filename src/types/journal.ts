@@ -4,7 +4,13 @@ export interface JournalAccount {
   id: string;
   name: string;
   firmName: string | null;
-  accountType: "personal" | "prop_eval" | "prop_funded" | "demo" | string;
+  accountType:
+    | "personal"
+    | "prop_eval"
+    | "prop_funded"
+    | "demo"
+    | "hindsight"
+    | string;
   lifecycleStatus:
     | "EVAL_ACTIVE"
     | "EVAL_PASSED"

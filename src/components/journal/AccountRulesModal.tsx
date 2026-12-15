@@ -17,6 +17,7 @@ import {
   type PropRuleTemplate,
 } from "@/lib/account-rules";
 import {
+  isPracticeAccount,
   LIFECYCLE_STATUS_META,
   normalizeLifecycleStatus,
   PROP_FIRM_PRESETS,
@@ -146,7 +147,9 @@ export function AccountRulesModal({
       const payload = {
         id: editingAccount?.id,
         name: name.trim() || "Akun Trading Custom",
-        firmName: firmName.trim() || null,
+        firmName: isPracticeAccount({ accountType })
+          ? null
+          : firmName.trim() || null,
         accountType,
         lifecycleStatus,
         initialBalance: Number(initialBalance) || 50000,
@@ -290,13 +293,32 @@ export function AccountRulesModal({
                 </label>
                 <select
                   value={accountType}
-                  onChange={(e) => setAccountType(e.target.value)}
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    setAccountType(nextType);
+                    if (nextType === "demo" || nextType === "hindsight") {
+                      if (!editingAccount && !name.trim()) {
+                        setName(
+                          nextType === "hindsight"
+                            ? "Hindsight / Replay"
+                            : "Paper / Demo"
+                        );
+                      }
+                      if (nextType === "hindsight" && !editingAccount) {
+                        setDefaultFeePerSide("0");
+                      }
+                      if (!editingAccount) {
+                        setRules({ ...DEFAULT_CUSTOM_RULES });
+                      }
+                    }
+                  }}
                   className="liquid-input w-full px-3.5 py-2 rounded-xl text-xs font-semibold"
                 >
                   <option value="prop_eval">Prop Evaluation / Challenge</option>
                   <option value="prop_funded">Prop Funded / Qualified (PA)</option>
                   <option value="personal">Personal Live Account</option>
-                  <option value="demo">Demo / Backtesting</option>
+                  <option value="demo">Paper / Demo (Simulasi)</option>
+                  <option value="hindsight">Hindsight / Replay (Backtest)</option>
                 </select>
               </div>
 
@@ -307,10 +329,15 @@ export function AccountRulesModal({
                 <input
                   type="text"
                   list="account-firm-presets"
-                  placeholder="Mis: Topstep / Funded Family One"
-                  value={firmName}
+                  disabled={isPracticeAccount({ accountType })}
+                  placeholder={
+                    isPracticeAccount({ accountType })
+                      ? "Tidak berlaku untuk Paper / Hindsight"
+                      : "Mis: Topstep / Funded Family One"
+                  }
+                  value={isPracticeAccount({ accountType }) ? "" : firmName}
                   onChange={(e) => setFirmName(e.target.value)}
-                  className="liquid-input w-full px-3.5 py-2 rounded-xl text-xs font-semibold"
+                  className="liquid-input w-full px-3.5 py-2 rounded-xl text-xs font-semibold disabled:opacity-50"
                 />
                 <datalist id="account-firm-presets">
                   {PROP_FIRM_PRESETS.map((f) => (
@@ -325,10 +352,11 @@ export function AccountRulesModal({
                 </label>
                 <select
                   value={lifecycleStatus}
+                  disabled={isPracticeAccount({ accountType })}
                   onChange={(e) =>
                     setLifecycleStatus(e.target.value as AccountLifecycleStatus)
                   }
-                  className="liquid-input w-full px-3.5 py-2 rounded-xl text-xs font-semibold"
+                  className="liquid-input w-full px-3.5 py-2 rounded-xl text-xs font-semibold disabled:opacity-50"
                 >
                   {(
                     Object.keys(LIFECYCLE_STATUS_META) as AccountLifecycleStatus[]
@@ -338,6 +366,11 @@ export function AccountRulesModal({
                     </option>
                   ))}
                 </select>
+                {isPracticeAccount({ accountType }) && (
+                  <p className="text-[10px] text-[var(--ink-muted)] mt-1">
+                    Akun simulasi/hindsight tidak masuk Prop Hub & tidak bisa breach.
+                  </p>
+                )}
               </div>
 
               <div>

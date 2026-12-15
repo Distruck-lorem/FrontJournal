@@ -35,10 +35,25 @@ export async function PATCH(
   }
 
   const body = await request.json();
+  const targetAccountId = body.accountId
+    ? String(body.accountId)
+    : existing.accountId;
   const [account] = await db
     .select()
     .from(tradingAccounts)
-    .where(eq(tradingAccounts.id, existing.accountId));
+    .where(
+      and(
+        eq(tradingAccounts.id, targetAccountId),
+        eq(tradingAccounts.userId, user.id)
+      )
+    );
+
+  if (!account) {
+    return NextResponse.json(
+      { error: "Akun trading tidak ditemukan" },
+      { status: 404 }
+    );
+  }
 
   const direction: TradeDirection =
     (body.direction ?? existing.direction) === "SHORT" ? "SHORT" : "LONG";
@@ -97,6 +112,7 @@ export async function PATCH(
   const [updated] = await db
     .update(trades)
     .set({
+      accountId: account.id,
       playbookId:
         body.playbookId !== undefined
           ? body.playbookId || null

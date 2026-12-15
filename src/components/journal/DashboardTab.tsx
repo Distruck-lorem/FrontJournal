@@ -33,6 +33,7 @@ import {
   canPromoteEvalToFunded,
   type AccountRulesEvaluation,
 } from "@/lib/account-rules";
+import { getAccountBadgeMeta, isPracticeAccount } from "@/lib/prop-hub";
 import type {
   NewsLeakageSummary,
   WeeklyNewsDigest,
@@ -294,8 +295,17 @@ export function DashboardTab({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-base font-bold tracking-[-0.02em] text-white">
-                    Account Rules & Pass Readiness — {activeAccount.name}
+                    {isPracticeAccount(activeAccount)
+                      ? `${getAccountBadgeMeta(activeAccount).label} — ${activeAccount.name}`
+                      : `Account Rules & Pass Readiness — ${activeAccount.name}`}
                   </h3>
+                  {isPracticeAccount(activeAccount) && (
+                    <span className="px-3 py-0.5 rounded-full text-[11px] font-mono font-bold border bg-violet-400/20 border-violet-300/45 text-violet-200">
+                      {activeAccount.accountType === "hindsight"
+                        ? "HINDSIGHT / SIMULASI"
+                        : "PAPER / DEMO"}
+                    </span>
+                  )}
                   {rulesEval.hasAnyRuleEnabled && (
                     <span
                       className={`px-3 py-0.5 rounded-full text-[11px] font-mono font-bold border ${
@@ -321,6 +331,8 @@ export function DashboardTab({
                 <p className="text-xs text-white/75 mt-0.5">
                   {rulesEval.hasAnyRuleEnabled
                     ? `Modal ${formatUsd(activeAccount.initialBalance)} • Split ${rules.profitSplitPercent}% (Est. Payout ${formatUsd(rulesEval.estimatedPayoutUsd)})`
+                    : isPracticeAccount(activeAccount)
+                    ? "Mode simulasi/latihan (semua rule OFF, tidak bisa Breach & terpisah dari Prop Hub)."
                     : "Belum ada rule aktif pada akun ini — klik Edit Rules untuk mengaktifkan Target Profit, Consistency, Loss Breach, atau Min Trading Days."}
                 </p>
               </div>

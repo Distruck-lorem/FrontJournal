@@ -33,6 +33,7 @@ import {
 } from "recharts";
 import {
   computePropHubSummary,
+  isPracticeAccount,
   LIFECYCLE_STATUS_META,
   PROP_FIRM_PRESETS,
   PROP_TX_STATUS_META,
@@ -1147,7 +1148,9 @@ export function PropFirmHubTab({
               options={[
                 { value: "ALL", label: "Semua Akun" },
                 { value: "UNLINKED", label: "Tanpa Akun / Akun Lama" },
-                ...accounts.map((a) => ({ value: a.id, label: a.name })),
+                ...accounts
+                  .filter((a) => !isPracticeAccount(a))
+                  .map((a) => ({ value: a.id, label: a.name })),
               ]}
             />
 
@@ -1559,11 +1562,13 @@ export function PropFirmHubTab({
                     className="liquid-input w-full px-3.5 py-2 rounded-xl text-xs font-semibold"
                   >
                     <option value="">Tanpa Akun / Akun Lama</option>
-                    {accounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
+                    {accounts
+                      .filter((a) => !isPracticeAccount(a))
+                      .map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
                   </select>
                 </div>
 

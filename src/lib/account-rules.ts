@@ -684,6 +684,9 @@ export function canPromoteEvalToFunded(
   rulesEval: Pick<AccountRulesEvaluation, "overallStatus"> | null | undefined
 ): boolean {
   if (!account || !rulesEval) return false;
+  if (account.accountType === "demo" || account.accountType === "hindsight") {
+    return false;
+  }
   if (rulesEval.overallStatus !== "PASSED") return false;
   const status = account.lifecycleStatus ?? "EVAL_ACTIVE";
   if (

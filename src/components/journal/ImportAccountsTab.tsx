@@ -17,10 +17,10 @@ import {
   type CustomColumnMapping,
 } from "@/lib/csv-importers";
 import {
+  getAccountBadgeMeta,
+  isPracticeAccount,
   isRetiredLifecycle,
-  LIFECYCLE_STATUS_META,
   normalizeLifecycleStatus,
-  type AccountLifecycleStatus,
 } from "@/lib/prop-hub";
 import type { JournalAccount } from "@/types/journal";
 import { formatUsd } from "./formatters";
@@ -39,15 +39,19 @@ MNQZ6,4,21420.25,21445.25,2026-12-09T14:35:00Z,2026-12-09T14:52:00Z,4.96
 MNQZ6,3,21480.00,21465.00,2026-12-09T15:30:00Z,2026-12-09T15:10:00Z,3.72
 NQZ6,1,21510.50,21528.50,2026-12-10T14:42:00Z,2026-12-10T14:58:00Z,4.20`;
 
-function accountStatusBadgeClass(status: AccountLifecycleStatus): string {
-  switch (status) {
-    case "BREACHED":
+function accountStatusBadgeClass(
+  tone: "cyan" | "emerald" | "teal" | "rose" | "slate" | "violet"
+): string {
+  switch (tone) {
+    case "rose":
       return "bg-rose-500/15 text-rose-400 border-rose-400/40";
-    case "FUNDED_ACTIVE":
+    case "emerald":
       return "bg-emerald-500/15 text-emerald-400 border-emerald-400/40";
-    case "EVAL_PASSED":
+    case "teal":
       return "bg-teal-500/15 text-teal-400 border-teal-400/40";
-    case "ARCHIVED":
+    case "violet":
+      return "bg-violet-500/15 text-violet-400 border-violet-400/40";
+    case "slate":
       return "bg-slate-500/15 text-[var(--ink-secondary)] border-[var(--glass-border-subtle)]";
     default:
       return "bg-cyan-500/15 text-cyan-400 border-cyan-400/40";
@@ -234,7 +238,9 @@ export function ImportAccountsTab({
             options={activeAccounts.map((a) => ({
               value: a.id,
               label: a.name,
-              sublabel: a.firmName || undefined,
+              sublabel: isPracticeAccount(a)
+                ? getAccountBadgeMeta(a).label
+                : a.firmName || undefined,
             }))}
           />
         </div>
@@ -474,6 +480,7 @@ export function ImportAccountsTab({
                     a.lifecycleStatus,
                     a.accountType
                   );
+                  const badge = getAccountBadgeMeta(a);
                   const activeBadges: string[] = [];
                   if (r.profitTargetEnabled)
                     activeBadges.push(`Pass $${r.profitTargetUsd.toLocaleString()}`);
@@ -507,10 +514,10 @@ export function ImportAccountsTab({
                             </span>
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${accountStatusBadgeClass(
-                                status
+                                badge.tone
                               )}`}
                             >
-                              {LIFECYCLE_STATUS_META[status].shortLabel}
+                              {badge.shortLabel}
                             </span>
                           </div>
                           <div className="text-[11px] font-mono tabular-nums text-[var(--ink-secondary)] mt-0.5">

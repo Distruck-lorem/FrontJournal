@@ -109,6 +109,43 @@ export function isRetiredLifecycle(status: string | null | undefined): boolean {
   return status === "BREACHED" || status === "ARCHIVED";
 }
 
+/** Paper/Demo & Hindsight accounts are simulation/study workspaces, isolated from Prop Hub, Auto-Breach, and main Real/Prop totals. */
+export function isPracticeAccount(
+  account: { accountType?: string | null } | null | undefined
+): boolean {
+  return (
+    account?.accountType === "demo" || account?.accountType === "hindsight"
+  );
+}
+
+export function getAccountBadgeMeta(
+  account: { accountType?: string | null; lifecycleStatus?: string | null } | null | undefined
+): {
+  label: string;
+  shortLabel: string;
+  tone: "cyan" | "emerald" | "teal" | "rose" | "slate" | "violet";
+} {
+  if (account?.accountType === "hindsight") {
+    return {
+      label: "Hindsight / Replay",
+      shortLabel: "Hindsight",
+      tone: "violet",
+    };
+  }
+  if (account?.accountType === "demo") {
+    return {
+      label: "Paper / Demo",
+      shortLabel: "Paper/Demo",
+      tone: "cyan",
+    };
+  }
+  const status = normalizeLifecycleStatus(
+    account?.lifecycleStatus,
+    account?.accountType
+  );
+  return LIFECYCLE_STATUS_META[status];
+}
+
 export function isExpenseTx(txType: PropTxType): boolean {
   return txType !== "PAYOUT";
 }
@@ -282,8 +319,10 @@ export function computePropHubSummary(
     tradesByAccount.set(tr.accountId, arr);
   }
 
+  const propAccounts = accounts.filter((acc) => !isPracticeAccount(acc));
+
   const counts = {
-    totalAccounts: accounts.length,
+    totalAccounts: propAccounts.length,
     evalActive: 0,
     evalPassed: 0,
     fundedActive: 0,
@@ -293,7 +332,7 @@ export function computePropHubSummary(
 
   let estimatedActiveFundedPayoutUsd = 0;
 
-  const accountRows: PropAccountPortfolioRow[] = accounts.map((acc) => {
+  const accountRows: PropAccountPortfolioRow[] = propAccounts.map((acc) => {
     const accTrades = tradesByAccount.get(acc.id) ?? [];
     const rulesEval = evaluateAccountRules(
       accTrades.map((t) => ({

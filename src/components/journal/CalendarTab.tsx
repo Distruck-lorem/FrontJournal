@@ -14,7 +14,8 @@ import type { BreachEventInfo } from "@/lib/account-rules";
 import type { EconomicNewsItem } from "@/lib/economic-news";
 import { computeAnalyticsSummary } from "@/lib/futures-math";
 import {
-  LIFECYCLE_STATUS_META,
+  getAccountBadgeMeta,
+  isPracticeAccount,
   normalizeLifecycleStatus,
   type AccountLifecycleStatus,
 } from "@/lib/prop-hub";
@@ -42,15 +43,19 @@ const ACCOUNT_COLORS = [
   "#22d3ee",
 ];
 
-function statusBadgeClass(status: AccountLifecycleStatus): string {
-  switch (status) {
-    case "BREACHED":
+function statusBadgeClass(
+  tone: "cyan" | "emerald" | "teal" | "rose" | "slate" | "violet"
+): string {
+  switch (tone) {
+    case "rose":
       return "bg-rose-500/15 text-rose-400 border-rose-400/40";
-    case "FUNDED_ACTIVE":
+    case "emerald":
       return "bg-emerald-500/15 text-emerald-400 border-emerald-400/40";
-    case "EVAL_PASSED":
+    case "teal":
       return "bg-teal-500/15 text-teal-400 border-teal-400/40";
-    case "ARCHIVED":
+    case "violet":
+      return "bg-violet-500/15 text-violet-400 border-violet-400/40";
+    case "slate":
       return "bg-slate-500/15 text-[var(--ink-secondary)] border-[var(--glass-border-subtle)]";
     default:
       return "bg-cyan-500/15 text-cyan-400 border-cyan-400/40";
@@ -132,25 +137,43 @@ export function CalendarTab({
   const accountMeta = useMemo(() => {
     const map = new Map<
       string,
-      { account: JournalAccount; color: string; status: AccountLifecycleStatus }
+      {
+        account: JournalAccount;
+        color: string;
+        status: AccountLifecycleStatus;
+        isPractice: boolean;
+        badge: ReturnType<typeof getAccountBadgeMeta>;
+      }
     >();
     accounts.forEach((acc, idx) => {
       map.set(acc.id, {
         account: acc,
         color: ACCOUNT_COLORS[idx % ACCOUNT_COLORS.length],
         status: normalizeLifecycleStatus(acc.lifecycleStatus, acc.accountType),
+        isPractice: isPracticeAccount(acc),
+        badge: getAccountBadgeMeta(acc),
       });
     });
     return map;
   }, [accounts]);
 
-  const filteredTrades = useMemo(
-    () =>
-      accountFilter === "ALL"
-        ? trades
-        : trades.filter((t) => t.accountId === accountFilter),
-    [trades, accountFilter]
+  const hasMainAccounts = useMemo(
+    () => accounts.some((a) => !isPracticeAccount(a)),
+    [accounts]
   );
+  const hasPracticeAccounts = useMemo(
+    () => accounts.some((a) => isPracticeAccount(a)),
+    [accounts]
+  );
+
+  const filteredTrades = useMemo(() => {
+    if (accountFilter === "ALL_WITH_SIM") return trades;
+    if (accountFilter === "ALL") {
+      if (!hasMainAccounts) return trades;
+      return trades.filter((t) => !accountMeta.get(t.accountId)?.isPractice);
+    }
+    return trades.filter((t) => t.accountId === accountFilter);
+  }, [trades, accountFilter, hasMainAccounts, accountMeta]);
 
   // Overall performance across every account (incl. breached / archived)
   const summary = useMemo(
@@ -197,7 +220,16 @@ export function CalendarTab({
     const map: Record<string, Array<{ accountId: string; reason: string }>> = {};
     for (const [accountId, info] of Object.entries(breachInfoByAccount)) {
       if (!info.breached || !info.breachNyDate) continue;
-      if (accountFilter !== "ALL" && accountFilter !== accountId) continue;
+      if (accountFilter === "ALL" && hasMainAccounts && accountMeta.get(accountId)?.isPractice) {
+        continue;
+      }
+      if (
+        accountFilter !== "ALL" &&
+        accountFilter !== "ALL_WITH_SIM" &&
+        accountFilter !== accountId
+      ) {
+        continue;
+      }
       map[info.breachNyDate] ??= [];
       map[info.breachNyDate].push({
         accountId,
@@ -430,25 +462,47 @@ export function CalendarTab({
             triggerClassName="liquid-pill h-9 px-3.5 rounded-full text-xs font-semibold"
             menuMinWidth={240}
             options={[
-              { value: "ALL", label: "Semua Akun (Overall)" },
+              {
+                value: "ALL",
+                label:
+                  hasPracticeAccounts && hasMainAccounts
+                    ? "Semua Akun Utama (Real & Prop)"
+                    : "Semua Akun (Overall)",
+              },
+              ...(hasPracticeAccounts && hasMainAccounts
+                ? [
+                    {
+                      value: "ALL_WITH_SIM",
+                      label: "Semua Akun (+ Paper & Hindsight)",
+                    },
+                  ]
+                : []),
               ...accounts.map((acc) => {
                 const meta = accountMeta.get(acc.id);
-                const statusLabel = meta
-                  ? LIFECYCLE_STATUS_META[meta.status].shortLabel
-                  : "";
+                const statusLabel = meta?.badge.shortLabel ?? "";
                 return {
                   value: acc.id,
                   label: acc.name,
-                  sublabel: [statusLabel, acc.firmName]
+                  sublabel: [
+                    statusLabel,
+                    !meta?.isPractice ? acc.firmName : null,
+                  ]
                     .filter(Boolean)
                     .join(" • "),
                 };
               }),
             ]}
           />
-          {accountFilter === "ALL" && accounts.length > 1 && (
+          {(accountFilter === "ALL" || accountFilter === "ALL_WITH_SIM") &&
+            accounts.length > 1 && (
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {accounts.map((acc) => {
+              {accounts
+                .filter((acc) =>
+                  accountFilter === "ALL_WITH_SIM" || !hasMainAccounts
+                    ? true
+                    : !isPracticeAccount(acc)
+                )
+                .map((acc) => {
                 const meta = accountMeta.get(acc.id);
                 if (!meta) return null;
                 return (
@@ -456,7 +510,7 @@ export function CalendarTab({
                     key={acc.id}
                     type="button"
                     onClick={() => setAccountFilter(acc.id)}
-                    title={`${acc.name} • ${LIFECYCLE_STATUS_META[meta.status].label}`}
+                    title={`${acc.name} • ${meta.badge.label}`}
                     className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full liquid-pill text-[10px] font-semibold cursor-pointer"
                   >
                     <span
@@ -465,12 +519,14 @@ export function CalendarTab({
                     />
                     <span
                       className={`max-w-[110px] truncate ${
-                        meta.status === "BREACHED" ? "line-through opacity-70" : ""
+                        meta.status === "BREACHED" && !meta.isPractice
+                          ? "line-through opacity-70"
+                          : ""
                       }`}
                     >
                       {acc.name}
                     </span>
-                    {meta.status === "BREACHED" && (
+                    {meta.status === "BREACHED" && !meta.isPractice && (
                       <ShieldAlert className="h-3 w-3 text-rose-400 shrink-0" />
                     )}
                   </button>
@@ -985,10 +1041,10 @@ export function CalendarTab({
                       </span>
                       <span
                         className={`shrink-0 px-2 py-0.5 rounded-full text-[9px] font-mono font-bold border ${statusBadgeClass(
-                          row.meta!.status
+                          row.meta!.badge.tone
                         )}`}
                       >
-                        {LIFECYCLE_STATUS_META[row.meta!.status].shortLabel}
+                        {row.meta!.badge.shortLabel}
                       </span>
                     </div>
                     <div className="text-right shrink-0">
@@ -1092,14 +1148,10 @@ export function CalendarTab({
                       </span>
                       <span
                         className={`shrink-0 px-1.5 py-0.5 rounded-full font-mono font-bold border ${statusBadgeClass(
-                          accountMeta.get(t.accountId)!.status
+                          accountMeta.get(t.accountId)!.badge.tone
                         )}`}
                       >
-                        {
-                          LIFECYCLE_STATUS_META[
-                            accountMeta.get(t.accountId)!.status
-                          ].shortLabel
-                        }
+                        {accountMeta.get(t.accountId)!.badge.shortLabel}
                       </span>
                     </div>
                   )}

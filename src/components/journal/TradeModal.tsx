@@ -29,6 +29,8 @@ import {
   sanitizePriceInput,
   type LevelInputMode,
 } from "@/lib/price-input";
+import { DEFAULT_CUSTOM_RULES } from "@/lib/account-rules";
+import { isPracticeAccount } from "@/lib/prop-hub";
 import { parseQuickTradePaste } from "@/lib/quick-trade-paste";
 import type {
   DraftTradePrefill,
@@ -52,6 +54,9 @@ interface TradeModalProps {
   draftPrefill: DraftTradePrefill | null;
 }
 
+const AUTO_PAPER_DEMO_ID = "__AUTO_PAPER_DEMO__";
+const AUTO_HINDSIGHT_ID = "__AUTO_HINDSIGHT__";
+
 export function TradeModal({
   open,
   onClose,
@@ -64,9 +69,9 @@ export function TradeModal({
   draftPrefill,
 }: TradeModalProps) {
   const defaultAccId =
-    activeAccountId !== "ALL"
+    activeAccountId !== "ALL" && accounts.some((a) => a.id === activeAccountId)
       ? activeAccountId
-      : accounts[0]?.id ?? "";
+      : accounts[0]?.id ?? AUTO_PAPER_DEMO_ID;
 
   const [accountId, setAccountId] = useState(defaultAccId);
   const [symbol, setSymbol] = useState<FuturesSymbol>("MNQ");
@@ -170,7 +175,7 @@ export function TradeModal({
     } else {
       const targetAcc =
         accounts.find((a) => a.id === defaultAccId) ?? accounts[0];
-      setAccountId(targetAcc?.id ?? "");
+      setAccountId(targetAcc?.id ?? defaultAccId);
       setSymbol(
         (draftPrefill?.symbol as FuturesSymbol) ||
           (targetAcc?.defaultSymbol as FuturesSymbol) ||
@@ -206,6 +211,29 @@ export function TradeModal({
   }, [open, editingTrade, draftPrefill, defaultAccId, accounts]);
 
   const activeAccount = accounts.find((a) => a.id === accountId);
+  const mainAccounts = useMemo(
+    () => accounts.filter((a) => !isPracticeAccount(a)),
+    [accounts]
+  );
+  const practiceAccounts = useMemo(
+    () => accounts.filter((a) => isPracticeAccount(a)),
+    [accounts]
+  );
+  const hasPaperDemoAccount = useMemo(
+    () => practiceAccounts.some((a) => a.accountType === "demo"),
+    [practiceAccounts]
+  );
+  const hasHindsightAccount = useMemo(
+    () => practiceAccounts.some((a) => a.accountType === "hindsight"),
+    [practiceAccounts]
+  );
+  const selectedPracticeKind: "demo" | "hindsight" | null =
+    accountId === AUTO_HINDSIGHT_ID || activeAccount?.accountType === "hindsight"
+      ? "hindsight"
+      : accountId === AUTO_PAPER_DEMO_ID || activeAccount?.accountType === "demo"
+      ? "demo"
+      : null;
+
   const activePlaybook = playbooks.find((p) => p.id === playbookId);
   const spec = getInstrumentSpec(symbol);
 
@@ -289,7 +317,12 @@ export function TradeModal({
       exitPrice: exit,
       stopLoss: resolvedSl.price,
       commissionsOverride: comm,
-      feePerSide: activeAccount?.defaultFeePerSide,
+      feePerSide:
+        accountId === AUTO_HINDSIGHT_ID
+          ? 0
+          : accountId === AUTO_PAPER_DEMO_ID
+          ? undefined
+          : activeAccount?.defaultFeePerSide,
     });
   }, [
     symbol,
@@ -482,10 +515,38 @@ export function TradeModal({
     setSaving(true);
 
     try {
+      let resolvedAccountId = accountId;
+      if (
+        resolvedAccountId === AUTO_PAPER_DEMO_ID ||
+        resolvedAccountId === AUTO_HINDSIGHT_ID
+      ) {
+        const isHindsight = resolvedAccountId === AUTO_HINDSIGHT_ID;
+        const accRes = await fetch("/api/accounts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: isHindsight ? "Hindsight / Replay" : "Paper / Demo",
+            accountType: isHindsight ? "hindsight" : "demo",
+            lifecycleStatus: "EVAL_ACTIVE",
+            initialBalance: 50000,
+            defaultSymbol: symbol || "MNQ",
+            defaultFeePerSide: isHindsight ? 0 : 0.62,
+            rules: { ...DEFAULT_CUSTOM_RULES },
+          }),
+        });
+        const accJson = await accRes.json();
+        if (!accRes.ok || !accJson.account?.id) {
+          throw new Error(
+            accJson.error || "Gagal membuat akun Paper / Demo / Hindsight"
+          );
+        }
+        resolvedAccountId = accJson.account.id;
+      }
+
       const cleanExit = sanitizePriceInput(exitPrice);
       const cleanComm = sanitizePriceInput(commissions);
       const payload = {
-        accountId,
+        accountId: resolvedAccountId,
         symbol,
         direction,
         contracts: Number(sanitizePriceInput(contracts)) || 1,
@@ -745,12 +806,43 @@ export function TradeModal({
                   onChange={(e) => setAccountId(e.target.value)}
                   className="liquid-input w-full px-3.5 py-2.5 rounded-2xl text-sm"
                 >
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
+                  {mainAccounts.length > 0 && (
+                    <optgroup label="Akun Utama (Real / Prop)">
+                      {mainAccounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Paper / Demo / Hindsight (Simulasi)">
+                    {practiceAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                        {a.accountType === "hindsight"
+                          ? " [Hindsight]"
+                          : " [Paper/Demo]"}
+                      </option>
+                    ))}
+                    {!hasPaperDemoAccount && (
+                      <option value={AUTO_PAPER_DEMO_ID}>
+                        + Paper / Demo (Buat Otomatis)
+                      </option>
+                    )}
+                    {!hasHindsightAccount && (
+                      <option value={AUTO_HINDSIGHT_ID}>
+                        + Hindsight / Replay (Buat Otomatis)
+                      </option>
+                    )}
+                  </optgroup>
                 </select>
+                {selectedPracticeKind && (
+                  <p className="mt-1.5 text-[11px] font-medium text-[var(--accent-primary)] leading-snug">
+                    {selectedPracticeKind === "hindsight"
+                      ? "Mode Hindsight: untuk backtest/missed trade. Rule OFF, tidak bisa breach & terpisah dari PnL akun utama."
+                      : "Mode Paper/Demo: simulasi latihan. Rule OFF, tidak bisa breach & terpisah dari Prop Hub."}
+                  </p>
+                )}
               </div>
 
               <div>

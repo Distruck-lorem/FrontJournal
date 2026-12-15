@@ -35,6 +35,8 @@ import {
   type EconomicNewsItem,
 } from "@/lib/economic-news";
 import {
+  getAccountBadgeMeta,
+  isPracticeAccount,
   isRetiredLifecycle,
   type PropFirmTransactionItem,
 } from "@/lib/prop-hub";
@@ -189,7 +191,8 @@ export function JournalApp({
       if (prev && (prev === "ALL" || active.some((a) => a.id === prev))) {
         return prev;
       }
-      return active[0]?.id ?? "ALL";
+      const preferred = active.find((a) => !isPracticeAccount(a)) ?? active[0];
+      return preferred?.id ?? "ALL";
     });
     setLoading(false);
   }, [router]);
@@ -246,6 +249,11 @@ export function JournalApp({
     [data]
   );
 
+  const activeMainAccounts = useMemo(
+    () => activeAccounts.filter((a) => !isPracticeAccount(a)),
+    [activeAccounts]
+  );
+
   const activeAccount = useMemo(() => {
     if (!data) return null;
     if (selectedAccountId === "ALL") return null;
@@ -257,20 +265,23 @@ export function JournalApp({
   }, [data, selectedAccountId, activeAccounts]);
 
   // Workspace (Dashboard, Jurnal, Playbook) only shows active accounts.
-  // Breached/archived account trades stay visible in the overall Calendar.
+  // When "ALL" is selected, aggregate main Real/Prop accounts so Paper/Hindsight never inflates real PnL.
   const visibleTrades = useMemo(() => {
     if (!data) return [];
     if (activeAccount) {
       return data.trades.filter((t) => t.accountId === activeAccount.id);
     }
-    const activeIds = new Set(activeAccounts.map((a) => a.id));
+    const pool =
+      activeMainAccounts.length > 0 ? activeMainAccounts : activeAccounts;
+    const activeIds = new Set(pool.map((a) => a.id));
     return data.trades.filter((t) => activeIds.has(t.accountId));
-  }, [data, activeAccount, activeAccounts]);
+  }, [data, activeAccount, activeAccounts, activeMainAccounts]);
 
   const breachInfoByAccount = useMemo(() => {
     const map: Record<string, BreachEventInfo> = {};
     if (!data) return map;
     for (const acc of data.accounts) {
+      if (isPracticeAccount(acc)) continue;
       const accTrades = data.trades
         .filter((t) => t.accountId === acc.id)
         .map((t) => ({
@@ -295,9 +306,11 @@ export function JournalApp({
   }, [data]);
 
   const summary = useMemo(() => {
+    const pool =
+      activeMainAccounts.length > 0 ? activeMainAccounts : activeAccounts;
     const initialBal = activeAccount
       ? activeAccount.initialBalance
-      : activeAccounts.reduce((acc, a) => acc + a.initialBalance, 0) || 50000;
+      : pool.reduce((acc, a) => acc + a.initialBalance, 0) || 50000;
 
     return computeAnalyticsSummary(
       visibleTrades.map((t) => ({
@@ -378,6 +391,7 @@ export function JournalApp({
   useEffect(() => {
     if (!data) return;
     const toBreach = data.accounts.filter((acc) => {
+      if (isPracticeAccount(acc)) return false;
       if (
         acc.lifecycleStatus !== "EVAL_ACTIVE" &&
         acc.lifecycleStatus !== "FUNDED_ACTIVE"
@@ -448,7 +462,7 @@ export function JournalApp({
         return [...activeAccounts, owner];
       }
     }
-    return activeAccounts.length > 0 ? activeAccounts : data.accounts;
+    return activeAccounts;
   }, [data, activeAccounts, editingTrade]);
 
   useEffect(() => {
@@ -771,7 +785,9 @@ export function JournalApp({
                   ...activeAccounts.map((acc) => ({
                     value: acc.id,
                     label: acc.name,
-                    sublabel: acc.firmName || undefined,
+                    sublabel: isPracticeAccount(acc)
+                      ? getAccountBadgeMeta(acc).label
+                      : acc.firmName || undefined,
                   })),
                   ...(activeAccounts.length > 1 || activeAccounts.length === 0
                     ? [
@@ -780,6 +796,10 @@ export function JournalApp({
                           label:
                             activeAccounts.length === 0
                               ? "Tidak Ada Akun Aktif"
+                              : activeAccounts.some((a) =>
+                                  isPracticeAccount(a)
+                                ) && activeMainAccounts.length > 0
+                              ? "Semua Akun Utama (Non-Sim)"
                               : "Semua Akun Aktif",
                         },
                       ]

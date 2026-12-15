@@ -270,5 +270,17 @@ describe("Customizable Account Rules Engine", () => {
         activeEval
       )
     ).toBe(false);
+    expect(
+      canPromoteEvalToFunded(
+        { accountType: "demo", lifecycleStatus: "EVAL_ACTIVE" },
+        passedEval
+      )
+    ).toBe(false);
+    expect(
+      canPromoteEvalToFunded(
+        { accountType: "hindsight", lifecycleStatus: "EVAL_ACTIVE" },
+        passedEval
+      )
+    ).toBe(false);
   });
 });
