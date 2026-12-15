@@ -16,7 +16,12 @@ import {
   type BrokerPreset,
   type CustomColumnMapping,
 } from "@/lib/csv-importers";
-import { isRetiredLifecycle } from "@/lib/prop-hub";
+import {
+  isRetiredLifecycle,
+  LIFECYCLE_STATUS_META,
+  normalizeLifecycleStatus,
+  type AccountLifecycleStatus,
+} from "@/lib/prop-hub";
 import type { JournalAccount } from "@/types/journal";
 import { formatUsd } from "./formatters";
 import { LiquidSelect } from "@/components/ui/LiquidSelect";
@@ -34,6 +39,21 @@ MNQZ6,4,21420.25,21445.25,2026-12-09T14:35:00Z,2026-12-09T14:52:00Z,4.96
 MNQZ6,3,21480.00,21465.00,2026-12-09T15:30:00Z,2026-12-09T15:10:00Z,3.72
 NQZ6,1,21510.50,21528.50,2026-12-10T14:42:00Z,2026-12-10T14:58:00Z,4.20`;
 
+function accountStatusBadgeClass(status: AccountLifecycleStatus): string {
+  switch (status) {
+    case "BREACHED":
+      return "bg-rose-500/15 text-rose-400 border-rose-400/40";
+    case "FUNDED_ACTIVE":
+      return "bg-emerald-500/15 text-emerald-400 border-emerald-400/40";
+    case "EVAL_PASSED":
+      return "bg-teal-500/15 text-teal-400 border-teal-400/40";
+    case "ARCHIVED":
+      return "bg-slate-500/15 text-[var(--ink-secondary)] border-[var(--glass-border-subtle)]";
+    default:
+      return "bg-cyan-500/15 text-cyan-400 border-cyan-400/40";
+  }
+}
+
 export function ImportAccountsTab({
   accounts,
   activeAccountId,
@@ -41,10 +61,25 @@ export function ImportAccountsTab({
   onCreateAccount,
   onEditAccount,
 }: ImportAccountsTabProps) {
+  const [accountFilter, setAccountFilter] = useState<
+    "AVAILABLE" | "BREACHED" | "ALL"
+  >("AVAILABLE");
+
   const activeAccounts = useMemo(
     () => accounts.filter((a) => !isRetiredLifecycle(a.lifecycleStatus)),
     [accounts]
   );
+
+  const breachedAccounts = useMemo(
+    () => accounts.filter((a) => a.lifecycleStatus === "BREACHED"),
+    [accounts]
+  );
+
+  const displayedAccounts = useMemo(() => {
+    if (accountFilter === "AVAILABLE") return activeAccounts;
+    if (accountFilter === "BREACHED") return breachedAccounts;
+    return accounts;
+  }, [accountFilter, activeAccounts, breachedAccounts, accounts]);
 
   const defaultTargetId =
     activeAccountId !== "ALL" &&
@@ -380,20 +415,65 @@ export function ImportAccountsTab({
               </div>
             </div>
 
+            {/* Available / Breached / Semua Filter Strip */}
+            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-full liquid-glass-subtle border border-[var(--glass-border-subtle)]">
+              {(
+                [
+                  {
+                    key: "AVAILABLE",
+                    label: `Available (${activeAccounts.length})`,
+                  },
+                  {
+                    key: "BREACHED",
+                    label: `Breached (${breachedAccounts.length})`,
+                  },
+                  {
+                    key: "ALL",
+                    label: `Semua (${accounts.length})`,
+                  },
+                ] as const
+              ).map((tab) => {
+                const isActive = accountFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setAccountFilter(tab.key)}
+                    className={`py-1.5 px-2 rounded-full text-[11px] font-semibold transition cursor-pointer whitespace-nowrap ${
+                      isActive
+                        ? tab.key === "BREACHED"
+                          ? "bg-rose-500/90 text-white shadow-sm"
+                          : "bg-white text-slate-950 shadow-sm"
+                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="space-y-3">
-              {activeAccounts.length === 0 ? (
+              {displayedAccounts.length === 0 ? (
                 <div className="liquid-glass-subtle p-5 rounded-2xl border border-dashed border-[var(--glass-border)] text-center space-y-1">
                   <div className="text-xs font-semibold text-[var(--ink-primary)]">
-                    Belum ada akun aktif
+                    {accountFilter === "BREACHED"
+                      ? "Tidak ada akun yang Breached"
+                      : "Belum ada akun available"}
                   </div>
                   <p className="text-[11px] text-[var(--ink-secondary)]">
-                    Akun yang sudah Breached atau Arsip disembunyikan dari sini
-                    dan tetap tersimpan di Prop Hub &amp; Kalender PnL.
+                    {accountFilter === "BREACHED"
+                      ? "Semua akun kamu masih dalam kondisi aman."
+                      : "Akun yang sudah Breached atau Arsip bisa dilihat di filter Breached / Semua, Prop Hub, & Kalender PnL."}
                   </p>
                 </div>
               ) : (
-                activeAccounts.map((a) => {
+                displayedAccounts.map((a) => {
                   const r = a.rules;
+                  const status = normalizeLifecycleStatus(
+                    a.lifecycleStatus,
+                    a.accountType
+                  );
                   const activeBadges: string[] = [];
                   if (r.profitTargetEnabled)
                     activeBadges.push(`Pass $${r.profitTargetUsd.toLocaleString()}`);
@@ -415,12 +495,23 @@ export function ImportAccountsTab({
                   return (
                     <div
                       key={a.id}
-                      className="liquid-glass-subtle p-4 space-y-2.5 hover:bg-[var(--glass-bg-hover)]"
+                      className={`liquid-glass-subtle p-4 space-y-2.5 hover:bg-[var(--glass-bg-hover)] ${
+                        status === "BREACHED" ? "border-rose-400/35!" : ""
+                      }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="text-sm font-bold text-[var(--ink-primary)]">
-                            {a.name}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-bold text-[var(--ink-primary)] truncate">
+                              {a.name}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${accountStatusBadgeClass(
+                                status
+                              )}`}
+                            >
+                              {LIFECYCLE_STATUS_META[status].shortLabel}
+                            </span>
                           </div>
                           <div className="text-[11px] font-mono tabular-nums text-[var(--ink-secondary)] mt-0.5">
                             Modal {formatUsd(a.initialBalance)} • {a.defaultSymbol}{" "}
