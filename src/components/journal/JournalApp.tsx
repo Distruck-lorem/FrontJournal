@@ -491,6 +491,21 @@ export function JournalApp({
     [visibleTrades, newsEvents, newsWindowMinutes]
   );
 
+  const allTradeNewsMatches = useMemo(
+    () =>
+      computeNewsLeakageSummary(
+        (data?.trades ?? []).map((t) => ({
+          id: t.id,
+          entryTime: t.entryTime,
+          status: t.status,
+          netPnl: t.netPnl,
+        })),
+        newsEvents,
+        newsWindowMinutes
+      ).tradeMatches,
+    [data?.trades, newsEvents, newsWindowMinutes]
+  );
+
   // Check if weekly digest banner was already dismissed for this week
   useEffect(() => {
     try {
@@ -1220,11 +1235,12 @@ export function JournalApp({
 
         {activeTab === "trades" && (
           <TradesTab
-            trades={visibleTrades}
+            trades={data.trades}
             accounts={data.accounts}
+            selectedAccountId={selectedAccountId}
             playbooks={data.playbooks}
             tags={data.tags}
-            tradeNewsMatches={newsLeakage.tradeMatches}
+            tradeNewsMatches={allTradeNewsMatches}
             onNewTrade={() => {
               setEditingTrade(null);
               setDraftPrefill(null);
@@ -1322,7 +1338,7 @@ export function JournalApp({
         playbooks={data.playbooks}
         tags={data.tags}
         newsMatch={
-          previewTrade ? newsLeakage.tradeMatches[previewTrade.id] ?? null : null
+          previewTrade ? allTradeNewsMatches[previewTrade.id] ?? null : null
         }
         onClose={() => setPreviewTrade(null)}
         onEdit={(trd) => {

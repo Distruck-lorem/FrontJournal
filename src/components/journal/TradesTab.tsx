@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   CheckCircle2,
@@ -11,8 +11,10 @@ import {
   Image as ImageIcon,
   Plus,
   Search,
+  ShieldAlert,
   Table2,
   Trash2,
+  Wallet,
   XCircle,
 } from "lucide-react";
 import type { TradeNewsMatch } from "@/lib/economic-news";
@@ -29,6 +31,7 @@ import { LiquidSelect } from "@/components/ui/LiquidSelect";
 interface TradesTabProps {
   trades: JournalTrade[];
   accounts?: JournalAccount[];
+  selectedAccountId?: string;
   playbooks: JournalPlaybook[];
   tags: JournalTag[];
   tradeNewsMatches: Record<string, TradeNewsMatch>;
@@ -81,6 +84,7 @@ function formatChapterDate(dateKey: string): string {
 export function TradesTab({
   trades,
   accounts = [],
+  selectedAccountId = "ALL",
   playbooks,
   tags,
   tradeNewsMatches,
@@ -90,6 +94,7 @@ export function TradesTab({
   onDeleteTrade,
 }: TradesTabProps) {
   const [viewMode, setViewMode] = useState<TradesViewMode>("BOOK");
+  const [accountFilter, setAccountFilter] = useState<string>("ALL_MAIN");
   const [symbolFilter, setSymbolFilter] = useState("ALL");
   const [sessionFilter, setSessionFilter] = useState("ALL");
   const [directionFilter, setDirectionFilter] = useState("ALL");
@@ -97,6 +102,21 @@ export function TradesTab({
   const [collapsedDays, setCollapsedDays] = useState<Record<string, boolean>>(
     {}
   );
+
+  // Sync only if the user explicitly changes the top account switcher while viewing Jurnal
+  const prevTopAccountRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (prevTopAccountRef.current === null) {
+      prevTopAccountRef.current = selectedAccountId;
+      return;
+    }
+    if (prevTopAccountRef.current !== selectedAccountId) {
+      prevTopAccountRef.current = selectedAccountId;
+      setAccountFilter(
+        selectedAccountId === "ALL" ? "ALL_MAIN" : selectedAccountId
+      );
+    }
+  }, [selectedAccountId]);
 
   useEffect(() => {
     try {
@@ -128,8 +148,31 @@ export function TradesTab({
     [accounts]
   );
 
+  const hasMainAccounts = useMemo(
+    () => accounts.some((a) => !isPracticeAccount(a)),
+    [accounts]
+  );
+  const hasPracticeAccounts = useMemo(
+    () => accounts.some((a) => isPracticeAccount(a)),
+    [accounts]
+  );
+  const hasBreachedAccounts = useMemo(
+    () => accounts.some((a) => a.lifecycleStatus === "BREACHED"),
+    [accounts]
+  );
+
   const filtered = useMemo(() => {
     return trades.filter((t) => {
+      const acc = accountMap.get(t.accountId);
+      if (accountFilter === "ALL_MAIN") {
+        if (hasMainAccounts && acc && isPracticeAccount(acc)) return false;
+      } else if (accountFilter === "BREACHED") {
+        if (!acc || acc.lifecycleStatus !== "BREACHED") return false;
+      } else if (accountFilter === "PRACTICE") {
+        if (!acc || !isPracticeAccount(acc)) return false;
+      } else if (accountFilter !== "ALL") {
+        if (t.accountId !== accountFilter) return false;
+      }
       if (symbolFilter !== "ALL" && t.symbol !== symbolFilter) return false;
       if (sessionFilter !== "ALL" && t.nySession !== sessionFilter) return false;
       if (directionFilter !== "ALL" && t.direction !== directionFilter)
@@ -138,7 +181,7 @@ export function TradesTab({
         const q = search.toLowerCase();
         const pb = (playbookMap.get(t.playbookId ?? "") ?? "").toLowerCase();
         const note = (t.notes ?? "").toLowerCase();
-        const accName = (accountMap.get(t.accountId)?.name ?? "").toLowerCase();
+        const accName = (acc?.name ?? "").toLowerCase();
         if (
           !t.symbol.toLowerCase().includes(q) &&
           !pb.includes(q) &&
@@ -152,6 +195,8 @@ export function TradesTab({
     });
   }, [
     trades,
+    accountFilter,
+    hasMainAccounts,
     symbolFilter,
     sessionFilter,
     directionFilter,
@@ -234,6 +279,34 @@ export function TradesTab({
   const symbolChips = ["ALL", "MNQ", "NQ", "NAS100", "ES", "MES"];
   const showAccountBadge = accounts.length > 1;
 
+  function renderAccountBadge(accountId: string) {
+    const acc = accountMap.get(accountId);
+    if (!acc) return null;
+    const isBreached =
+      acc.lifecycleStatus === "BREACHED" && !isPracticeAccount(acc);
+    const practice = isPracticeAccount(acc);
+    if (!showAccountBadge && !isBreached && !practice) return null;
+    const badge = getAccountBadgeMeta(acc);
+
+    return (
+      <span
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+          isBreached
+            ? "bg-rose-500/15 text-rose-400 border-rose-400/40"
+            : acc.accountType === "hindsight"
+            ? "bg-violet-500/15 text-violet-400 border-violet-400/40"
+            : acc.accountType === "demo"
+            ? "bg-cyan-500/15 text-cyan-400 border-cyan-400/40"
+            : "liquid-pill text-[var(--ink-secondary)] border-[var(--glass-border-subtle)]"
+        }`}
+      >
+        {isBreached && <ShieldAlert className="h-3 w-3 shrink-0" />}
+        {acc.name}
+        {(isBreached || practice) && ` • ${badge.shortLabel}`}
+      </span>
+    );
+  }
+
   function toggleChapter(dateKey: string) {
     setCollapsedDays((prev) => ({ ...prev, [dateKey]: !prev[dateKey] }));
   }
@@ -286,6 +359,65 @@ export function TradesTab({
                 Tabel
               </button>
             </div>
+
+            {accounts.length > 1 && (
+              <LiquidSelect
+                ariaLabel="Filter akun jurnal"
+                value={accountFilter}
+                onChange={setAccountFilter}
+                className="col-span-2 sm:col-span-1 w-full sm:w-52"
+                triggerClassName="liquid-pill px-3.5 py-2 rounded-full text-xs font-semibold"
+                menuMinWidth={240}
+                icon={<Wallet className="h-3.5 w-3.5 text-[var(--accent-primary)]" />}
+                options={[
+                  {
+                    value: "ALL_MAIN",
+                    label: hasBreachedAccounts
+                      ? "Semua Akun (+ Breached)"
+                      : hasPracticeAccounts && hasMainAccounts
+                      ? "Semua Akun Utama"
+                      : "Semua Akun",
+                  },
+                  ...(hasPracticeAccounts && hasMainAccounts
+                    ? [
+                        {
+                          value: "ALL",
+                          label: "Semua (+ Paper & Hindsight)",
+                        },
+                      ]
+                    : []),
+                  ...(hasBreachedAccounts
+                    ? [
+                        {
+                          value: "BREACHED",
+                          label: "Khusus Akun Breached",
+                        },
+                      ]
+                    : []),
+                  ...(hasPracticeAccounts
+                    ? [
+                        {
+                          value: "PRACTICE",
+                          label: "Paper / Demo & Hindsight",
+                        },
+                      ]
+                    : []),
+                  ...accounts.map((a) => {
+                    const badge = getAccountBadgeMeta(a);
+                    return {
+                      value: a.id,
+                      label: a.name,
+                      sublabel: [
+                        badge.shortLabel,
+                        !isPracticeAccount(a) ? a.firmName : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" • "),
+                    };
+                  }),
+                ]}
+              />
+            )}
 
             <LiquidSelect
               ariaLabel="Filter arah posisi"
@@ -445,8 +577,6 @@ export function TradesTab({
                   {!isCollapsed && (
                     <div className="space-y-4">
                       {chapter.trades.map((t, tradeIdx) => {
-                        const acc = accountMap.get(t.accountId);
-                        const accBadge = acc ? getAccountBadgeMeta(acc) : null;
                         const pbName = t.playbookId
                           ? playbookMap.get(t.playbookId)
                           : null;
@@ -489,16 +619,7 @@ export function TradesTab({
                                       <span className="liquid-pill px-2 py-0.5 rounded-full text-[10px] font-mono text-[var(--ink-secondary)]">
                                         {t.nySession.replace("_", " ")}
                                       </span>
-                                      {(showAccountBadge ||
-                                        (acc && isPracticeAccount(acc))) &&
-                                        acc && (
-                                          <span className="liquid-pill px-2 py-0.5 rounded-full text-[10px] font-semibold text-[var(--ink-secondary)]">
-                                            {acc.name}
-                                            {accBadge && isPracticeAccount(acc)
-                                              ? ` (${accBadge.shortLabel})`
-                                              : ""}
-                                          </span>
-                                        )}
+                                      {renderAccountBadge(t.accountId)}
                                     </div>
 
                                     <div className="flex flex-wrap items-center gap-2">
@@ -864,6 +985,7 @@ export function TradesTab({
                           {t.screenshots.length}
                         </span>
                       )}
+                      {renderAccountBadge(t.accountId)}
                     </div>
 
                     <div
@@ -1016,8 +1138,9 @@ export function TradesTab({
                           <div className="font-semibold">
                             {formatNyTime(t.entryTime)}
                           </div>
-                          <div className="text-[10px] text-[var(--ink-muted)] mt-0.5">
-                            {t.nySession.replace("_", " ")}
+                          <div className="text-[10px] text-[var(--ink-muted)] mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <span>{t.nySession.replace("_", " ")}</span>
+                            {renderAccountBadge(t.accountId)}
                           </div>
                         </td>
 
