@@ -1221,6 +1221,7 @@ export function JournalApp({
         {activeTab === "trades" && (
           <TradesTab
             trades={visibleTrades}
+            accounts={data.accounts}
             playbooks={data.playbooks}
             tags={data.tags}
             tradeNewsMatches={newsLeakage.tradeMatches}
