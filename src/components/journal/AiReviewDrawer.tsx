@@ -22,23 +22,8 @@ import {
 import { formatUsd, formatNyTime } from "./formatters";
 import styles from "./AiReviewDrawer.module.css";
 
-const local = "http://127.0.0.1:11435";
-const errors: Record<string, string> = {
-  SESSION: "Sesi lokal berakhir. Hubungkan kembali dengan kode baru.",
-  CODE: "Kode salah atau kedaluwarsa. Muat ulang halaman kode.",
-  RATE: "Terlalu banyak percobaan. Coba lagi dalam satu menit.",
-  MODEL:
-    "Qwen3.5 4B Q4 belum terpasang. Jalankan ollama pull qwen3.5:4b-q4_K_M di laptop.",
-  OLLAMA: "Ollama belum siap. Buka Ollama di laptop lalu coba kembali.",
-  TIME: "Batas waktu tercapai. Coba mode Cepat atau rentang lebih pendek.",
-  LIMIT: "Jawaban terpotong. Coba mode Cepat atau tanyakan satu hal saja.",
-  BUSY: "Model masih memproses permintaan lain. Tunggu sebentar.",
-  INPUT: "Pertanyaan atau konteks terlalu panjang.",
-  OUTPUT:
-    "Jawaban AI tidak lolos pemeriksaan bukti. Gunakan statistik jurnal di atas atau coba pertanyaan yang lebih spesifik.",
-  NETWORK:
-    "Tidak bisa menghubungi AI. Jalankan FrontJournal AI di laptop ini dan izinkan akses jaringan lokal untuk situs ini.",
-};
+import { local, errors, request } from "@/lib/ai/local";
+import { ChartReview } from "./AiReviewChart";
 const topics = [
   "Review performaku",
   "Bandingkan setup",
@@ -64,30 +49,6 @@ type Turn = {
   evidence: Fact[];
   reduced: boolean;
 };
-async function request(
-  path: string,
-  body: unknown,
-  signal: AbortSignal,
-  token?: string,
-) {
-  const res = await fetch(local + path, {
-    method: "POST",
-    cache: "no-store",
-    credentials: "omit",
-    referrerPolicy: "no-referrer",
-    redirect: "error",
-    signal,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: "Bearer " + token } : {}),
-    },
-    body: JSON.stringify(body),
-  });
-  const value = await res.json();
-  if (!res.ok) throw new Error(value.error || "NETWORK");
-  return value;
-}
-
 export function AiReviewDrawer(props: Props) {
   const { data, initialAccount, tradeId, onClose, demo } = props;
   const [accountId, setAccount] = useState(initialAccount);
@@ -211,6 +172,7 @@ function ReviewSession({
     [data, accountId, start, end, tradeId, now, valid],
   );
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [charts, setCharts] = useState(false);
   const [question, setQuestion] = useState("");
   const [deep, setDeep] = useState(false);
   const [pending, setPending] = useState("");
@@ -342,240 +304,282 @@ function ReviewSession({
   }
   return (
     <>
-      <div className={styles.messages} ref={scroll}>
-        {!valid ? (
-          <p>Pilih rentang tanggal yang valid.</p>
-        ) : !review ? (
-          <p>Pilih satu akun untuk memulai review.</p>
-        ) : !ready ? (
-          <p>
-            Belum ada transaksi tertutup{" "}
-            {tradeId ? "untuk pilihan ini" : "pada periode ini"}. Pilih periode
-            lain untuk melihat hasil.
-          </p>
-        ) : (
-          s && (
-            <>
-              <small>
-                {tradeId
-                  ? formatNyTime(review.rows[0].entryTime)
-                  : start + " — " + end}{" "}
-                · New York · {s.totalTrades} transaksi tertutup
-              </small>
-              <div className={styles.stats}>
-                <div>
-                  <small>Net P&amp;L</small>
-                  <b
-                    style={{
-                      color: s.netPnl < 0 ? "var(--pnl-neg)" : "var(--pnl-pos)",
-                    }}
-                  >
-                    {formatUsd(s.netPnl, true)}
-                  </b>
-                </div>
-                <div>
-                  <small>Win rate</small>
-                  <b>{s.winCount + s.lossCount ? s.winRate + "%" : "—"}</b>
-                </div>
-                <div>
-                  <small>Profit factor</small>
-                  <b>{s.lossCount && s.avgLoss !== 0 ? s.profitFactor : "—"}</b>
-                </div>
-              </div>
-              <details>
-                <summary>
-                  Lihat dasar review · {review.facts.length} fakta
-                </summary>
-                {review.facts.map(evidence)}
-              </details>
-              {!turns.length && !busy && !token && highlight && (
-                <section>
-                  <strong>Catatan dari jurnal</strong>
-                  {evidence(highlight)}
+      {token && ready && (
+        <div className={styles.switcher}>
+          <button
+            disabled={busy}
+            aria-pressed={!charts}
+            onClick={() => setCharts(false)}
+          >
+            Chat jurnal
+          </button>
+          <button
+            disabled={busy}
+            aria-pressed={charts}
+            onClick={() => setCharts(true)}
+          >
+            Chart entry &amp; exit
+          </button>
+        </div>
+      )}
+      {charts && token && ready && review ? (
+        <ChartReview
+          rows={review.rows}
+          token={token}
+          onDisconnect={() => {
+            setCharts(false);
+            setTurns([]);
+            onToken("");
+          }}
+        />
+      ) : (
+        <>
+          <div className={styles.messages} ref={scroll}>
+            {!valid ? (
+              <p>Pilih rentang tanggal yang valid.</p>
+            ) : !review ? (
+              <p>Pilih satu akun untuk memulai review.</p>
+            ) : !ready ? (
+              <p>
+                Belum ada transaksi tertutup{" "}
+                {tradeId ? "untuk pilihan ini" : "pada periode ini"}. Pilih
+                periode lain untuk melihat hasil.
+              </p>
+            ) : (
+              s && (
+                <>
+                  <small>
+                    {tradeId
+                      ? formatNyTime(review.rows[0].entryTime)
+                      : start + " — " + end}{" "}
+                    · New York · {s.totalTrades} transaksi tertutup
+                  </small>
+                  <div className={styles.stats}>
+                    <div>
+                      <small>Net P&amp;L</small>
+                      <b
+                        style={{
+                          color:
+                            s.netPnl < 0 ? "var(--pnl-neg)" : "var(--pnl-pos)",
+                        }}
+                      >
+                        {formatUsd(s.netPnl, true)}
+                      </b>
+                    </div>
+                    <div>
+                      <small>Win rate</small>
+                      <b>{s.winCount + s.lossCount ? s.winRate + "%" : "—"}</b>
+                    </div>
+                    <div>
+                      <small>Profit factor</small>
+                      <b>
+                        {s.lossCount && s.avgLoss !== 0 ? s.profitFactor : "—"}
+                      </b>
+                    </div>
+                  </div>
+                  <details>
+                    <summary>
+                      Lihat dasar review · {review.facts.length} fakta
+                    </summary>
+                    {review.facts.map(evidence)}
+                  </details>
+                  {!turns.length && !busy && !token && highlight && (
+                    <section>
+                      <strong>Catatan dari jurnal</strong>
+                      {evidence(highlight)}
+                      <p className={styles.hint}>
+                        Statistik tersedia tanpa koneksi AI. Hubungkan model
+                        lokal untuk membahas hasil ini.
+                      </p>
+                    </section>
+                  )}
+                  {!turns.length && !busy && token && (
+                    <p>
+                      {tradeId
+                        ? "Tinjau hasil dan risiko transaksi ini."
+                        : "Apa yang ingin kamu evaluasi?"}{" "}
+                      Pilih topik atau ketik pertanyaan. Angka dihitung oleh
+                      FrontJournal.
+                    </p>
+                  )}
+                </>
+              )
+            )}
+            {turns.map((turn, i) => (
+              <article key={i}>
+                <p className={styles.bubble}>{turn.question}</p>
+                <strong>AI Review</strong>
+                {turn.reduced && (
                   <p className={styles.hint}>
-                    Statistik tersedia tanpa koneksi AI. Hubungkan model lokal
-                    untuk membahas hasil ini.
+                    Batas analisis mendalam tercapai. Jawaban ini memakai mode
+                    Cepat.
                   </p>
-                </section>
-              )}
-              {!turns.length && !busy && token && (
-                <p>
-                  {tradeId
-                    ? "Tinjau hasil dan risiko transaksi ini."
-                    : "Apa yang ingin kamu evaluasi?"}{" "}
-                  Pilih topik atau ketik pertanyaan. Angka dihitung oleh
-                  FrontJournal.
-                </p>
-              )}
-            </>
-          )
-        )}
-        {turns.map((turn, i) => (
-          <article key={i}>
-            <p className={styles.bubble}>{turn.question}</p>
-            <strong>AI Review</strong>
-            {turn.reduced && (
-              <p className={styles.hint}>
-                Batas analisis mendalam tercapai. Jawaban ini memakai mode
-                Cepat.
+                )}
+                <p>{turn.text}</p>
+                {turn.evidence.map(evidence)}
+                <div className={styles.tip}>{turn.next}</div>
+              </article>
+            ))}
+            {pending && (
+              <>
+                <p className={styles.bubble}>{pending}</p>
+                <div className={styles.line} role="status">
+                  <Loader2 className="animate-spin" size={16} />
+                  {deep ? "Menganalisis lebih dalam…" : "Meninjau jurnal…"}
+                </div>
+              </>
+            )}
+            {error && (
+              <p role="alert" className={styles.warning}>
+                {error}
               </p>
             )}
-            <p>{turn.text}</p>
-            {turn.evidence.map(evidence)}
-            <div className={styles.tip}>{turn.next}</div>
-          </article>
-        ))}
-        {pending && (
-          <>
-            <p className={styles.bubble}>{pending}</p>
-            <div className={styles.line} role="status">
-              <Loader2 className="animate-spin" size={16} />
-              {deep ? "Menganalisis lebih dalam…" : "Meninjau jurnal…"}
-            </div>
-          </>
-        )}
-        {error && (
-          <p role="alert" className={styles.warning}>
-            {error}
-          </p>
-        )}
-      </div>
-      <footer className={styles.footer}>
-        {!token ? (
-          <>
-            <div className={styles.line}>
-              <PlugZap size={16} />
-              <b>Hubungkan AI di laptop ini</b>
-            </div>
+          </div>
+          <footer className={styles.footer}>
+            {!token ? (
+              <>
+                <div className={styles.line}>
+                  <PlugZap size={16} />
+                  <b>Hubungkan AI di laptop ini</b>
+                </div>
+                <small>
+                  Jalankan FrontJournal AI dan Ollama. Buka kode lokal, lalu
+                  masukkan di sini. Izinkan akses jaringan lokal jika diminta
+                  browser.
+                </small>
+                <form
+                  className={styles.line}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void pair();
+                  }}
+                >
+                  <a
+                    href={local + "/"}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Buka kode <ExternalLink size={12} />
+                  </a>
+                  <input
+                    aria-label="Kode lokal"
+                    autoComplete="off"
+                    inputMode="numeric"
+                    placeholder="6 digit"
+                    maxLength={6}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                  />
+                  <button
+                    className={styles.primary}
+                    disabled={busy || code.length !== 6}
+                  >
+                    {pairing ? "Memeriksa…" : "Hubungkan"}
+                  </button>
+                </form>
+              </>
+            ) : (
+              <>
+                <div className={styles.line}>
+                  <small className={styles.grow}>● Lokal</small>
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      setTurns([]);
+                      setQuestion("");
+                      setError("");
+                    }}
+                  >
+                    Reset
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      void request(
+                        "/disconnect",
+                        {},
+                        AbortSignal.timeout(3000),
+                        token,
+                      ).catch(() => {});
+                      onToken("");
+                      setTurns([]);
+                      setError("");
+                      setQuestion("");
+                    }}
+                  >
+                    Putuskan
+                  </button>
+                  <button
+                    disabled={busy}
+                    aria-pressed={deep}
+                    onClick={() => setDeep(!deep)}
+                  >
+                    {deep ? "Mendalam" : "Cepat"}
+                  </button>
+                </div>
+                <div className={styles.chips}>
+                  {(tradeId
+                    ? [
+                        "Review transaksi ini",
+                        "Evaluasi risikonya",
+                        "Disiplin & emosi",
+                      ]
+                    : topics
+                  ).map((t) => (
+                    <button
+                      key={t}
+                      disabled={!ready || busy}
+                      onClick={() => void ask(t, true)}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+                <form
+                  className={styles.line}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void ask(question);
+                  }}
+                >
+                  <input
+                    aria-label="Pertanyaan AI"
+                    placeholder="Tanya tentang jurnalmu…"
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    maxLength={500}
+                    disabled={busy || !ready}
+                  />
+                  {pending ? (
+                    <button
+                      type="button"
+                      aria-label="Hentikan"
+                      onClick={() => task.current?.abort()}
+                    >
+                      <Square size={15} />
+                    </button>
+                  ) : (
+                    <button
+                      className={styles.primary}
+                      disabled={!ready || !question.trim()}
+                      aria-label="Kirim"
+                    >
+                      <ArrowUp size={18} />
+                    </button>
+                  )}
+                </form>
+              </>
+            )}
             <small>
-              Jalankan FrontJournal AI dan Ollama. Buka kode lokal, lalu
-              masukkan di sini. Izinkan akses jaringan lokal jika diminta
-              browser.
+              {token ? "Periksa bukti sebelum menarik kesimpulan. " : ""}Chat
+              hanya di memori.{" "}
+              {token
+                ? "Gunakan tab Chart untuk memilih gambar."
+                : "Hubungkan AI untuk menganalisis chart."}
             </small>
-            <form
-              className={styles.line}
-              onSubmit={(e) => {
-                e.preventDefault();
-                void pair();
-              }}
-            >
-              <a href={local + "/"} target="_blank" rel="noopener noreferrer">
-                Buka kode <ExternalLink size={12} />
-              </a>
-              <input
-                aria-label="Kode lokal"
-                autoComplete="off"
-                inputMode="numeric"
-                placeholder="6 digit"
-                maxLength={6}
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-              />
-              <button
-                className={styles.primary}
-                disabled={busy || code.length !== 6}
-              >
-                {pairing ? "Memeriksa…" : "Hubungkan"}
-              </button>
-            </form>
-          </>
-        ) : (
-          <>
-            <div className={styles.line}>
-              <small className={styles.grow}>● Lokal</small>
-              <button
-                disabled={busy}
-                onClick={() => {
-                  setTurns([]);
-                  setQuestion("");
-                  setError("");
-                }}
-              >
-                Reset
-              </button>
-              <button
-                disabled={busy}
-                onClick={() => {
-                  void request(
-                    "/disconnect",
-                    {},
-                    AbortSignal.timeout(3000),
-                    token,
-                  ).catch(() => {});
-                  onToken("");
-                  setTurns([]);
-                  setError("");
-                  setQuestion("");
-                }}
-              >
-                Putuskan
-              </button>
-              <button
-                disabled={busy}
-                aria-pressed={deep}
-                onClick={() => setDeep(!deep)}
-              >
-                {deep ? "Mendalam" : "Cepat"}
-              </button>
-            </div>
-            <div className={styles.chips}>
-              {(tradeId
-                ? [
-                    "Review transaksi ini",
-                    "Evaluasi risikonya",
-                    "Disiplin & emosi",
-                  ]
-                : topics
-              ).map((t) => (
-                <button
-                  key={t}
-                  disabled={!ready || busy}
-                  onClick={() => void ask(t, true)}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-            <form
-              className={styles.line}
-              onSubmit={(e) => {
-                e.preventDefault();
-                void ask(question);
-              }}
-            >
-              <input
-                aria-label="Pertanyaan AI"
-                placeholder="Tanya tentang jurnalmu…"
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                maxLength={500}
-                disabled={busy || !ready}
-              />
-              {pending ? (
-                <button
-                  type="button"
-                  aria-label="Hentikan"
-                  onClick={() => task.current?.abort()}
-                >
-                  <Square size={15} />
-                </button>
-              ) : (
-                <button
-                  className={styles.primary}
-                  disabled={!ready || !question.trim()}
-                  aria-label="Kirim"
-                >
-                  <ArrowUp size={18} />
-                </button>
-              )}
-            </form>
-          </>
-        )}
-        <small>
-          {token ? "Periksa bukti sebelum menarik kesimpulan. " : ""}Chat hanya
-          di memori. Catatan dan screenshot tidak dikirim.
-        </small>
-      </footer>
+          </footer>
+        </>
+      )}
     </>
   );
 }

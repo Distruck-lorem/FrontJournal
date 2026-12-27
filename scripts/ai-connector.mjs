@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { randomInt, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { chartRequest, inspectCharts } from "./chart-vision.mjs";
 
 const model = "qwen3.5:4b-q4_K_M";
 const ollama = "http://127.0.0.1:11434/api/";
@@ -153,7 +154,7 @@ const server = createServer(async (req, res) => {
   }
   if (
     !origins.has(origin) ||
-    !["/pair", "/review", "/disconnect"].includes(req.url)
+    !["/pair", "/review", "/chart", "/disconnect"].includes(req.url)
   )
     return send(403);
   res.setHeader("Access-Control-Allow-Origin", origin);
@@ -182,13 +183,17 @@ const server = createServer(async (req, res) => {
     sessions.delete(token);
     return send(200);
   }
+  const isChart = req.url === "/chart";
+  const limit = isChart ? 3201000 : 18000;
+  if (Number(req.headers["content-length"]) > limit)
+    return send(413, { error: "SIZE" });
   let body;
   try {
     const chunks = [];
     let size = 0;
     for await (const part of req) {
       size += part.length;
-      if (size > 18000) return send(413);
+      if (size > limit) return send(413, { error: "SIZE" });
       chunks.push(part);
     }
     body = JSON.parse(Buffer.concat(chunks).toString());
@@ -226,15 +231,20 @@ const server = createServer(async (req, res) => {
       return send(503, { error: "OLLAMA" });
     }
   }
-  const input = review.safeParse(body);
+  const input = (isChart ? chartRequest : review).safeParse(body);
   if (!input.success) return send(400, { error: "INPUT" });
   if (busy) return send(429, { error: "BUSY" });
   busy = true;
   const abort = new AbortController();
   res.once("close", () => abort.abort());
-  const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(150000)]);
+  const signal = AbortSignal.any([
+    abort.signal,
+    AbortSignal.timeout(isChart ? 240000 : 150000),
+  ]);
   try {
-    const data = await infer(input.data, signal);
+    const data = isChart
+      ? await inspectCharts(input.data, model, ollama + "chat", signal)
+      : await infer(input.data, signal);
     send(data.error ? 502 : 200, data);
   } catch {
     send(503, { error: signal.aborted ? "TIME" : "OLLAMA" });

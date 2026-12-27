@@ -104,6 +104,94 @@
 .drawer button[aria-pressed="true"] {
   cursor: pointer;
 }
+.switcher {
+  display: flex;
+  gap: 6px;
+  padding: 12px 16px 0;
+}
+.switcher button {
+  flex: 1;
+  min-width: 0;
+}
+.picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.slot {
+  min-width: 0;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-subtle);
+  padding: 10px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.slot img,
+.blank {
+  width: 100%;
+  aspect-ratio: 1.8;
+  object-fit: contain;
+  background: #091321;
+  border-radius: 9px;
+}
+.blank {
+  border: 1px dashed var(--glass-border);
+  display: grid;
+  place-items: center;
+  color: #9eb5ca;
+}
+.slot select,
+.tradeSelect select {
+  width: 100%;
+  min-width: 0;
+  flex: none;
+  text-overflow: ellipsis;
+}
+.slot button,
+.slot select {
+  font-size: 12px;
+  white-space: normal;
+  padding: 6px;
+}
+.tradeSelect {
+  display: grid;
+  gap: 6px;
+}
+.execution {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--ink-secondary);
+}
+.execution b {
+  color: var(--ink-primary);
+}
+.reviewBlock {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-subtle);
+}
+.reviewBlock p {
+  margin-top: 6px;
+}
+.reviewBlock strong {
+  cursor: default;
+}
+.chartInput {
+  display: flex;
+  gap: 8px;
+}
+.chartInput input {
+  min-width: 0;
+}
+.chartInput button {
+  flex: none;
+}
 .drawer button.primary {
   background: #5eead4;
   color: #031826;

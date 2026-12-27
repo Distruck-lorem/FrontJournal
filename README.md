@@ -44,6 +44,14 @@ Penghubung hanya mendengarkan `127.0.0.1:11435`. Origin produksi dibatasi ke `ht
 
 Model menerima pertanyaan dan ringkasan kualitatif dari fakta di panel. Untuk pertanyaan bebas, aplikasi juga menyertakan hingga dua putaran percakapan terakhir. Topik cepat memulai analisis baru. Kartu bukti menampilkan angka yang dihitung di browser. Catatan, screenshot, nama akun dan ID database tidak disertakan dalam permintaan ke model. Nama setup dan label tag dapat ikut dalam ringkasan. Jangan tulis rahasia di pertanyaan. Panel tidak menyimpan percakapan ke server. Token berada di memori halaman dan berlaku maksimal empat jam. Keluaran model bisa keliru. Evaluasi aturan hanya memakai riwayat transaksi tertutup, tanpa rekaman ekuitas intraday. Impor CSV dapat berisi nilai psikologi bawaan sehingga AI tidak memakai nilai positif tersebut sebagai bukti kedisiplinan.
 
+### Chart entry dan exit
+
+Setelah menghubungkan AI, buka **Chart entry & exit**. Pilih transaksi tertutup dari periode aktif atau buka **AI Review** langsung dari pratinjau transaksi. Pilih maksimal satu gambar per tahap dari jurnal atau laptop. Untuk hasil yang lebih jelas, potong area chart, samarkan identitas akun dan tandai candle dengan tulisan ENTRY atau EXIT. Periksa pratinjau lalu klik **Analisis chart**. File PNG, JPEG, WebP dan GIF didukung hingga 8 MB per gambar. GIF dibaca sebagai satu frame.
+
+Browser mengambil gambar tersimpan melalui sesi FrontJournal, sedangkan file lokal tidak diunggah ke jurnal. Browser mengubah gambar pilihan menjadi JPEG berukuran maksimal 1280 × 960 dan mengirimkannya ke penghubung lokal hanya saat tombol analisis ditekan. Qwen menilai tiap gambar terpisah. Aplikasi menerjemahkan arah harga dan posisi penanda ke ulasan sesuai LONG atau SHORT. Bila penanda tidak jelas, waktu eksekusi tidak dinilai. Perhitungan poin dan perbandingan SL atau TP memakai harga jurnal. Gambar tidak membuktikan kapan order terisi atau level mana yang sempat disentuh.
+
+Pertanyaan lanjutan memakai hasil pembacaan visual dan ringkasan transaksi tanpa mengirim ulang gambar. Mengganti transaksi, akun, periode atau tab review membuang lampiran sementara. Penghubung perlu dijalankan ulang setelah pembaruan kode. Jika layanan lama masih berjalan, tutup proses penghubung lama sebelum menjalankan versi baru.
+
 ## Perintah Penting
 
 - `npm test` — Menjalankan unit test (`vitest`).

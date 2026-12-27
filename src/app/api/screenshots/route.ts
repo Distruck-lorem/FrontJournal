@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, trades, tradeScreenshots } from "@/db";
 import { requireUser } from "@/lib/auth/server";
+import { z } from "zod";
 import {
   deleteScreenshotObject,
+  downloadScreenshotObject,
   getScreenshotPresignedUrl,
   isObjectStorageConfigured,
   uploadScreenshotObject,
@@ -17,6 +19,47 @@ const ALLOWED_TYPES = new Set([
 ]);
 const MAX_SIZE_BYTES = 8 * 1024 * 1024; // 8 MB
 
+// Read one owned screenshot through the app so the canvas does not depend on
+// storage CORS or an expiring signed URL. No client supplied storage paths.
+export async function GET(request: Request) {
+  const user = await requireUser();
+  if (!user) return new Response(null, { status: 401 });
+  const params = new URL(request.url).searchParams;
+  const id = z.uuid().safeParse(params.get("id"));
+  const tradeId = z.uuid().safeParse(params.get("tradeId"));
+  if (!id.success || !tradeId.success)
+    return new Response(null, { status: 400 });
+  const [row] = await db
+    .select({ key: tradeScreenshots.storageKey })
+    .from(tradeScreenshots)
+    .innerJoin(trades, eq(trades.id, tradeScreenshots.tradeId))
+    .where(
+      and(
+        eq(tradeScreenshots.id, id.data),
+        eq(trades.id, tradeId.data),
+        eq(trades.userId, user.id),
+        eq(tradeScreenshots.userId, user.id),
+      ),
+    );
+  if (!row) return new Response(null, { status: 404 });
+  try {
+    const file = await downloadScreenshotObject(row.key);
+    if (!ALLOWED_TYPES.has(file.type))
+      return new Response(null, { status: 415 });
+    if (file.size > MAX_SIZE_BYTES) return new Response(null, { status: 413 });
+    return new Response(file.stream(), {
+      headers: {
+        "Content-Type": file.type,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "same-origin",
+      },
+    });
+  } catch {
+    return new Response(null, { status: 502 });
+  }
+}
+
 export async function POST(request: Request) {
   const user = await requireUser();
   if (!user) {
@@ -26,7 +69,7 @@ export async function POST(request: Request) {
   if (!isObjectStorageConfigured()) {
     return NextResponse.json(
       { error: "Neon Object Storage belum terkonfigurasi di environment" },
-      { status: 503 }
+      { status: 503 },
     );
   }
 
@@ -39,21 +82,21 @@ export async function POST(request: Request) {
   if (!(file instanceof File) || !tradeId) {
     return NextResponse.json(
       { error: "File gambar dan tradeId wajib diisi" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
   if (!ALLOWED_TYPES.has(file.type)) {
     return NextResponse.json(
       { error: "Format gambar harus PNG, JPG, WEBP, atau GIF" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
   if (file.size > MAX_SIZE_BYTES) {
     return NextResponse.json(
       { error: "Ukuran gambar maksimal 8 MB" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
@@ -65,7 +108,7 @@ export async function POST(request: Request) {
   if (!trade) {
     return NextResponse.json(
       { error: "Transaksi tidak ditemukan" },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
@@ -105,14 +148,17 @@ export async function DELETE(request: Request) {
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
   if (!id) {
-    return NextResponse.json({ error: "Missing screenshot id" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Missing screenshot id" },
+      { status: 400 },
+    );
   }
 
   const [existing] = await db
     .select()
     .from(tradeScreenshots)
     .where(
-      and(eq(tradeScreenshots.id, id), eq(tradeScreenshots.userId, user.id))
+      and(eq(tradeScreenshots.id, id), eq(tradeScreenshots.userId, user.id)),
     );
 
   if (!existing) {
@@ -122,7 +168,9 @@ export async function DELETE(request: Request) {
   await deleteScreenshotObject(existing.storageKey);
   await db
     .delete(tradeScreenshots)
-    .where(and(eq(tradeScreenshots.id, id), eq(tradeScreenshots.userId, user.id)));
+    .where(
+      and(eq(tradeScreenshots.id, id), eq(tradeScreenshots.userId, user.id)),
+    );
 
   return NextResponse.json({ ok: true });
 }

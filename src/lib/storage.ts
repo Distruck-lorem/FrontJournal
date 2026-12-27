@@ -22,6 +22,10 @@ export function isObjectStorageConfigured(): boolean {
   );
 }
 
+export function downloadScreenshotObject(storageKey: string) {
+  return getFilesClient().download(storageKey, { as: "stream" });
+}
+
 export async function uploadScreenshotObject(
   storageKey: string,
   buffer: Buffer | Uint8Array,

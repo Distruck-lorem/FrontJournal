@@ -27,7 +27,13 @@ export type ReviewTrade = Pick<
   | "tagIds"
   | "contracts"
   | "initialRiskUsd"
->;
+> &
+  Partial<
+    Pick<
+      JournalTrade,
+      "entryPrice" | "exitPrice" | "stopLoss" | "takeProfit" | "screenshots"
+    >
+  >;
 export type ReviewAccount = Pick<
   JournalAccount,
   "id" | "name" | "initialBalance" | "rules"
