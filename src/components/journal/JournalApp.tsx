@@ -20,6 +20,7 @@ import {
   Plus,
   ShieldAlert,
   SlidersHorizontal,
+  Sparkles,
   X,
 } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
@@ -60,6 +61,7 @@ import { TradePreviewModal } from "./TradePreviewModal";
 import { AccountRulesModal } from "./AccountRulesModal";
 import { PromoteToFundedModal } from "./PromoteToFundedModal";
 import { WeeklyNewsDrawer } from "./WeeklyNewsDrawer";
+import { AiReviewDrawer } from "./AiReviewDrawer";
 import { formatUsd } from "./formatters";
 
 export type WorkspaceTab =
@@ -124,6 +126,11 @@ export function JournalApp({
   const [tradeModalOpen, setTradeModalOpen] = useState(false);
   const [editingTrade, setEditingTrade] = useState<JournalTrade | null>(null);
   const [previewTrade, setPreviewTrade] = useState<JournalTrade | null>(null);
+  const [review, setReview] = useState<{
+    accountId: string;
+    tradeId?: string;
+  } | null>(null);
+  const [aiToken, setAiToken] = useState("");
   const [draftPrefill, setDraftPrefill] = useState<DraftTradePrefill | null>(
     null
   );
@@ -922,6 +929,13 @@ export function JournalApp({
                 <span className="liquid-pill px-3 sm:px-3.5 py-1 rounded-full text-[var(--ink-secondary)]">
                   {summary.totalTrades} Trd • WR {summary.winRate.toFixed(0)}%
                 </span>
+                <button
+                  type="button"
+                  className="liquid-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-sans font-bold cursor-pointer text-[var(--accent-primary)]"
+                  onClick={() => setReview({ accountId: activeAccount?.id ?? "" })}
+                >
+                  <Sparkles size={14} /> AI Review
+                </button>
                 <span className="inline-flex md:hidden items-center gap-1 liquid-pill px-3 py-1 rounded-full text-[var(--ink-secondary)]">
                   <Clock className="h-3 w-3 text-[var(--accent-primary)]" />
                   NY {nyClock.slice(0, 5)} ET
@@ -1333,7 +1347,26 @@ export function JournalApp({
         })}
       </nav>
 
+      {review && (
+        <AiReviewDrawer
+          key={data.user.id}
+          data={data}
+          initialAccount={review.accountId}
+          tradeId={review.tradeId}
+          token={aiToken}
+          onToken={setAiToken}
+          onClose={() => setReview(null)}
+          onPreview={(id) => {
+            setReview(null);
+            setPreviewTrade(data.trades.find((t) => t.id === id) ?? null);
+          }}
+        />
+      )}
       <TradePreviewModal
+        onReview={(trade) => {
+          setPreviewTrade(null);
+          setReview({ accountId: trade.accountId, tradeId: trade.id });
+        }}
         trade={previewTrade}
         playbooks={data.playbooks}
         tags={data.tags}

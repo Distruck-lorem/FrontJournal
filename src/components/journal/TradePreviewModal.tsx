@@ -8,6 +8,7 @@ import {
   Edit3,
   Image as ImageIcon,
   Maximize2,
+  Sparkles,
   Trash2,
   X,
   XCircle,
@@ -28,6 +29,7 @@ interface TradePreviewModalProps {
   tags: JournalTag[];
   newsMatch: TradeNewsMatch | null;
   onClose: () => void;
+  onReview: (trade: JournalTrade) => void;
   onEdit: (trade: JournalTrade) => void;
   onDelete: (tradeId: string) => Promise<void>;
 }
@@ -38,6 +40,7 @@ export function TradePreviewModal({
   tags,
   newsMatch,
   onClose,
+  onReview,
   onEdit,
   onDelete,
 }: TradePreviewModalProps) {
@@ -115,6 +118,15 @@ export function TradePreviewModal({
                 <span className="text-xl font-extrabold font-mono tracking-tight text-white">
                   {trade.symbol}
                 </span>
+                {trade.status !== "OPEN" && (
+                  <button
+                    type="button"
+                    onClick={() => onReview(trade)}
+                    className="liquid-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold cursor-pointer text-[var(--accent-primary)]"
+                  >
+                    <Sparkles size={14} /> AI Review
+                  </button>
+                )}
                 <span
                   className={`px-3 py-0.5 rounded-full text-xs font-mono font-bold border ${
                     trade.direction === "LONG"

@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "ai": "node scripts/ai-connector.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

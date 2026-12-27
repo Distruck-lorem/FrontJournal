@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { auth } from "@/lib/auth/server";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { AiReviewDemo } from "@/components/journal/AiReviewDemo";
 
 export const dynamic = "force-dynamic";
 
@@ -134,6 +135,7 @@ export default async function LandingPage() {
               >
                 Masuk ke Terminal
               </Link>
+              <AiReviewDemo />
             </div>
           </div>
 

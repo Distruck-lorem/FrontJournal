@@ -29,6 +29,21 @@ npm run dev
 
 Buka `http://localhost:3000` di browser.
 
+## AI Review lokal
+
+AI Review memakai model Ollama `qwen3.5:4b-q4_K_M` di komputer yang membuka website. Hanya panel chat yang memerlukan penghubung lokal. FrontJournal tetap menggunakan Neon untuk jurnal. Gunakan Node.js 22 atau lebih baru dan jalankan `npm ci` jika dependensi project belum terpasang.
+
+1. Pasang dan buka Ollama, lalu jalankan `ollama pull qwen3.5:4b-q4_K_M` satu kali.
+2. Untuk website produksi, jalankan `npm run ai` dari folder project. Di Windows, alternatifnya jalankan `.\scripts\Start-AI.ps1` untuk memulai penghubung dan Ollama di latar belakang. Ulangi setelah restart Windows. Untuk pengembangan di `http://localhost:3000`, gunakan `npm run ai -- --dev` sebagai pengganti perintah produksi.
+3. Buka [FrontJournal](https://frontjournal.vercel.app) di komputer yang sama. Pilih **AI Review** di header atau pratinjau transaksi tertutup. Halaman awal menyediakan **Demo AI Review** dengan data fiktif. Klik **Buka kode**, masukkan kode lokal dalam dua menit, lalu klik **Hubungkan**. Izinkan akses jaringan lokal untuk situs ini jika browser memintanya.
+4. Pilih akun dan periode berdasarkan tanggal masuk New York, lalu ketik pertanyaan atau pilih topik. Klik **Cepat** untuk beralih ke **Mendalam**. Periksa angka pada kartu bukti. Tombol transaksi di jurnal membuka pratinjau. Mengganti akun atau periode menghapus percakapan. **Putuskan** membatalkan token. Muat ulang halaman memerlukan kode baru.
+
+Mode Cepat membuat satu ulasan. Mode Mendalam melakukan pemeriksaan kedua dengan Qwen atas draf dan fakta yang sama. Keduanya menggunakan `think: false` untuk membatasi waktu inferensi. Pemeriksaan kedua bukan verifikasi independen.
+
+Penghubung hanya mendengarkan `127.0.0.1:11435`. Origin produksi dibatasi ke `https://frontjournal.vercel.app`. Jangan membuka port penghubung atau Ollama ke internet. Jika kode tidak terbuka, cek layanan di laptop. Jika kode bisa dibuka tetapi permintaan gagal, cek izin jaringan lokal di browser dan pastikan domain cocok. Jika menjalankan layanan lewat terminal, gunakan Ctrl+C untuk menghentikannya.
+
+Model menerima pertanyaan dan ringkasan kualitatif dari fakta di panel. Untuk pertanyaan bebas, aplikasi juga menyertakan hingga dua putaran percakapan terakhir. Topik cepat memulai analisis baru. Kartu bukti menampilkan angka yang dihitung di browser. Catatan, screenshot, nama akun dan ID database tidak disertakan dalam permintaan ke model. Nama setup dan label tag dapat ikut dalam ringkasan. Jangan tulis rahasia di pertanyaan. Panel tidak menyimpan percakapan ke server. Token berada di memori halaman dan berlaku maksimal empat jam. Keluaran model bisa keliru. Evaluasi aturan hanya memakai riwayat transaksi tertutup, tanpa rekaman ekuitas intraday. Impor CSV dapat berisi nilai psikologi bawaan sehingga AI tidak memakai nilai positif tersebut sebagai bukti kedisiplinan.
+
 ## Perintah Penting
 
 - `npm test` — Menjalankan unit test (`vitest`).
