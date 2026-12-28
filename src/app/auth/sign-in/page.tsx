@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, ArrowRight, Loader2, Lock, Mail } from "lucide-react";
+import { Wordmark } from "@/components/FrontMark";
+import { ArrowRight, Loader2, Lock, Mail } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -39,16 +40,13 @@ export default function SignInPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6">
+    <div className="fj-auth min-h-screen flex flex-col items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md flex items-center justify-between mb-6">
         <Link
           href="/"
-          className="liquid-pill rounded-full px-4 py-2 inline-flex items-center gap-2.5"
+          className="inline-flex items-center"
         >
-          <div className="liquid-orb h-6 w-6 flex items-center justify-center">
-            <Activity className="h-3.5 w-3.5 text-white" />
-          </div>
-          <span className="font-bold tracking-[-0.02em] text-sm">FrontJournal</span>
+          <Wordmark />
         </Link>
         <ThemeToggle />
       </div>
@@ -56,7 +54,6 @@ export default function SignInPage() {
       <div className="w-full max-w-md liquid-stacked pb-5">
         <div className="liquid-glass p-7 sm:p-8">
           <div className="flex items-center gap-3.5 mb-6">
-            <div className="liquid-orb h-11 w-11 shrink-0" />
             <div>
               <h1 className="text-2xl font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
                 Masuk <span className="italic text-[var(--accent-primary)]">Terminal</span>

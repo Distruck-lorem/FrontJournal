@@ -363,8 +363,8 @@ export function WeeklyNewsDrawer({
                           <span
                             className={`mt-1 h-3 w-3 rounded-full shrink-0 ${
                               isHigh
-                                ? "bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.8)]"
-                                : "bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.7)]"
+                                ? "bg-rose-500 shadow-[0_0_10px_rgba(210,210,210,0.2)]"
+                                : "bg-amber-400 shadow-[0_0_10px_rgba(210,210,210,0.2)]"
                             }`}
                           />
                           <div className="min-w-0">

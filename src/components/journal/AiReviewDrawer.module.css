@@ -14,7 +14,7 @@
   line-height: 1.55;
 }
 .drawer::backdrop {
-  background: #02081370;
+  background: #0009;
   backdrop-filter: blur(3px);
 }
 .layout,
@@ -35,7 +35,7 @@
   flex: none;
 }
 .header {
-  background: linear-gradient(120deg, #14b8a61a, transparent);
+  background: linear-gradient(120deg, rgb(var(--tone) / 0.07), transparent);
   border-bottom: 1px solid var(--glass-border);
 }
 .header h2 {
@@ -98,7 +98,7 @@
 .drawer .icon,
 .drawer button[aria-pressed="true"] {
   color: var(--accent-primary);
-  background: #14b8a619;
+  background: rgb(var(--tone) / 0.12);
   cursor: default;
 }
 .drawer button[aria-pressed="true"] {
@@ -133,14 +133,14 @@
   width: 100%;
   aspect-ratio: 1.8;
   object-fit: contain;
-  background: #091321;
+  background: #121212;
   border-radius: 9px;
 }
 .blank {
   border: 1px dashed var(--glass-border);
   display: grid;
   place-items: center;
-  color: #9eb5ca;
+  color: #bdbdbd;
 }
 .slot select,
 .tradeSelect select {
@@ -193,8 +193,8 @@
   flex: none;
 }
 .drawer button.primary {
-  background: #5eead4;
-  color: #031826;
+  background: var(--cta-solid-bg);
+  color: var(--cta-solid-ink);
 }
 .hint {
   color: var(--ink-secondary);
@@ -259,7 +259,7 @@
   margin: 6px 0 16px auto;
   width: fit-content;
   max-width: 90%;
-  background: #438ae524;
+  background: rgb(var(--tone) / 0.09);
   padding: 10px 14px;
   border-radius: 17px 17px 3px 17px;
 }
@@ -273,8 +273,8 @@
   font-size: 13px;
 }
 .tip {
-  background: #14b8a610;
-  border-color: #14b8a638;
+  background: rgb(var(--tone) / 0.04);
+  border-color: var(--glass-border);
 }
 .chips {
   flex-wrap: wrap;
@@ -354,4 +354,36 @@
   .footer {
     max-height: none;
   }
+}
+
+.drawer[open] {
+  animation: enter 0.36s cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+.drawer[open]::backdrop {
+  animation: shade 0.25s ease;
+}
+@keyframes enter {
+  from {
+    transform: translateX(45px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes shade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.drawer button:hover:not(:disabled) {
+  border-color: var(--ink-muted);
+}
+.drawer button[aria-pressed="true"] {
+  background: var(--cta-solid-bg);
+  color: var(--cta-solid-ink);
 }

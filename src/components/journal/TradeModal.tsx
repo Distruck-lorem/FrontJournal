@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   CheckCircle2,
   CheckSquare,
@@ -57,8 +57,12 @@ interface TradeModalProps {
 const AUTO_PAPER_DEMO_ID = "__AUTO_PAPER_DEMO__";
 const AUTO_HINDSIGHT_ID = "__AUTO_HINDSIGHT__";
 
-export function TradeModal({
-  open,
+export function TradeModal(props: TradeModalProps) {
+  return props.open ? (
+    <TradeForm key={props.editingTrade?.id ?? "new"} {...props} />
+  ) : null;
+}
+function TradeForm({
   onClose,
   onSaved,
   accounts,
@@ -71,40 +75,63 @@ export function TradeModal({
   const defaultAccId =
     activeAccountId !== "ALL" && accounts.some((a) => a.id === activeAccountId)
       ? activeAccountId
-      : accounts[0]?.id ?? AUTO_PAPER_DEMO_ID;
+      : (accounts[0]?.id ?? AUTO_PAPER_DEMO_ID);
 
-  const [accountId, setAccountId] = useState(defaultAccId);
-  const [symbol, setSymbol] = useState<FuturesSymbol>("MNQ");
-  const [direction, setDirection] = useState<TradeDirection>("LONG");
-  const [contracts, setContracts] = useState("2");
-  const [entryPrice, setEntryPrice] = useState("");
-  const [exitPrice, setExitPrice] = useState("");
-
-  // Customizable SL & TP input modes (PRICE | POINTS | TICKS)
+  // Start a fresh form before the opening animation, with no stale values from the previous trade.
+  const seed = editingTrade ?? draftPrefill;
+  const target = accounts.find((a) => a.id === defaultAccId);
+  const [accountId, setAccountId] = useState(
+    editingTrade?.accountId ?? defaultAccId,
+  );
+  const [symbol, setSymbol] = useState<FuturesSymbol>(
+    (seed?.symbol || target?.defaultSymbol || "MNQ") as FuturesSymbol,
+  );
+  const [direction, setDirection] = useState<TradeDirection>(
+    seed?.direction ?? "LONG",
+  );
+  const [contracts, setContracts] = useState(String(seed?.contracts ?? 2));
+  const [entryPrice, setEntryPrice] = useState(String(seed?.entryPrice ?? ""));
+  const [exitPrice, setExitPrice] = useState(
+    String(editingTrade?.exitPrice ?? ""),
+  );
   const [slMode, setSlMode] = useState<LevelInputMode>("PRICE");
-  const [stopLossInput, setStopLossInput] = useState("");
+  const [stopLossInput, setStopLossInput] = useState(
+    String(seed?.stopLoss ?? ""),
+  );
   const [tpMode, setTpMode] = useState<LevelInputMode>("PRICE");
-  const [takeProfitInput, setTakeProfitInput] = useState("");
-
-  const [commissions, setCommissions] = useState("");
-  // Directly typable entry/exit times (defaults to ET America/New_York)
+  const [takeProfitInput, setTakeProfitInput] = useState(
+    String(seed?.takeProfit ?? ""),
+  );
+  const [commissions, setCommissions] = useState(
+    String(editingTrade?.commissions ?? ""),
+  );
   const [timeTzMode, setTimeTzMode] = useState<"ET" | "LOCAL">("ET");
   const [entryTimeText, setEntryTimeText] = useState(() =>
-    formatTypableEtDateTime()
+    formatTypableEtDateTime(editingTrade?.entryTime),
   );
-  const [exitTimeText, setExitTimeText] = useState("");
-
-  const [playbookId, setPlaybookId] = useState("");
-  const [checkedRules, setCheckedRules] = useState<string[]>([]);
-  const [setupGrade, setSetupGrade] = useState("A");
-  const [followedPlan, setFollowedPlan] = useState(true);
-  const [emotionState, setEmotionState] = useState("Calm");
-  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
-  const [notes, setNotes] = useState("");
-
+  const [exitTimeText, setExitTimeText] = useState(() =>
+    editingTrade?.exitTime
+      ? formatTypableEtDateTime(editingTrade.exitTime)
+      : "",
+  );
+  const [playbookId, setPlaybookId] = useState(editingTrade?.playbookId ?? "");
+  const [checkedRules, setCheckedRules] = useState<string[]>(
+    editingTrade?.checkedRules ?? [],
+  );
+  const [setupGrade, setSetupGrade] = useState(editingTrade?.setupGrade || "A");
+  const [followedPlan, setFollowedPlan] = useState(
+    editingTrade?.followedPlan ?? true,
+  );
+  const [emotionState, setEmotionState] = useState(
+    editingTrade?.emotionState || "Calm",
+  );
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>(
+    editingTrade?.tagIds ?? [],
+  );
+  const [notes, setNotes] = useState(editingTrade?.notes ?? "");
   const [existingScreenshots, setExistingScreenshots] = useState<
     JournalScreenshot[]
-  >([]);
+  >(editingTrade?.screenshots ?? []);
   const [queuedFiles, setQueuedFiles] = useState<
     Array<{ file: File; previewUrl: string; stage: string }>
   >([]);
@@ -132,107 +159,31 @@ export function TradeModal({
     });
   }, [tags]);
 
-  useEffect(() => {
-    if (!open) return;
-    setError(null);
-    setQueuedFiles([]);
-    setQuickPasteText("");
-    setQuickPasteStatus(null);
-
-    if (editingTrade) {
-      setAccountId(editingTrade.accountId);
-      setSymbol((editingTrade.symbol as FuturesSymbol) || "MNQ");
-      setDirection(editingTrade.direction);
-      setContracts(String(editingTrade.contracts));
-      setEntryPrice(String(editingTrade.entryPrice));
-      setExitPrice(
-        editingTrade.exitPrice != null ? String(editingTrade.exitPrice) : ""
-      );
-      setSlMode("PRICE");
-      setStopLossInput(
-        editingTrade.stopLoss != null ? String(editingTrade.stopLoss) : ""
-      );
-      setTpMode("PRICE");
-      setTakeProfitInput(
-        editingTrade.takeProfit != null ? String(editingTrade.takeProfit) : ""
-      );
-      setCommissions(String(editingTrade.commissions));
-      setTimeTzMode("ET");
-      setEntryTimeText(formatTypableEtDateTime(editingTrade.entryTime));
-      setExitTimeText(
-        editingTrade.exitTime
-          ? formatTypableEtDateTime(editingTrade.exitTime)
-          : ""
-      );
-      setPlaybookId(editingTrade.playbookId || "");
-      setCheckedRules(editingTrade.checkedRules || []);
-      setSetupGrade(editingTrade.setupGrade || "A");
-      setFollowedPlan(editingTrade.followedPlan);
-      setEmotionState(editingTrade.emotionState || "Calm");
-      setSelectedTagIds(editingTrade.tagIds || []);
-      setNotes(editingTrade.notes || "");
-      setExistingScreenshots(editingTrade.screenshots || []);
-    } else {
-      const targetAcc =
-        accounts.find((a) => a.id === defaultAccId) ?? accounts[0];
-      setAccountId(targetAcc?.id ?? defaultAccId);
-      setSymbol(
-        (draftPrefill?.symbol as FuturesSymbol) ||
-          (targetAcc?.defaultSymbol as FuturesSymbol) ||
-          "MNQ"
-      );
-      setDirection(draftPrefill?.direction || "LONG");
-      setContracts(String(draftPrefill?.contracts ?? 2));
-      setEntryPrice(
-        draftPrefill?.entryPrice != null ? String(draftPrefill.entryPrice) : ""
-      );
-      setExitPrice("");
-      setSlMode("PRICE");
-      setStopLossInput(
-        draftPrefill?.stopLoss != null ? String(draftPrefill.stopLoss) : ""
-      );
-      setTpMode("PRICE");
-      setTakeProfitInput(
-        draftPrefill?.takeProfit != null ? String(draftPrefill.takeProfit) : ""
-      );
-      setCommissions("");
-      setTimeTzMode("ET");
-      setEntryTimeText(formatTypableEtDateTime());
-      setExitTimeText("");
-      setPlaybookId("");
-      setCheckedRules([]);
-      setSetupGrade("A");
-      setFollowedPlan(true);
-      setEmotionState("Calm");
-      setSelectedTagIds([]);
-      setNotes("");
-      setExistingScreenshots([]);
-    }
-  }, [open, editingTrade, draftPrefill, defaultAccId, accounts]);
-
   const activeAccount = accounts.find((a) => a.id === accountId);
   const mainAccounts = useMemo(
     () => accounts.filter((a) => !isPracticeAccount(a)),
-    [accounts]
+    [accounts],
   );
   const practiceAccounts = useMemo(
     () => accounts.filter((a) => isPracticeAccount(a)),
-    [accounts]
+    [accounts],
   );
   const hasPaperDemoAccount = useMemo(
     () => practiceAccounts.some((a) => a.accountType === "demo"),
-    [practiceAccounts]
+    [practiceAccounts],
   );
   const hasHindsightAccount = useMemo(
     () => practiceAccounts.some((a) => a.accountType === "hindsight"),
-    [practiceAccounts]
+    [practiceAccounts],
   );
   const selectedPracticeKind: "demo" | "hindsight" | null =
-    accountId === AUTO_HINDSIGHT_ID || activeAccount?.accountType === "hindsight"
+    accountId === AUTO_HINDSIGHT_ID ||
+    activeAccount?.accountType === "hindsight"
       ? "hindsight"
-      : accountId === AUTO_PAPER_DEMO_ID || activeAccount?.accountType === "demo"
-      ? "demo"
-      : null;
+      : accountId === AUTO_PAPER_DEMO_ID ||
+          activeAccount?.accountType === "demo"
+        ? "demo"
+        : null;
 
   const activePlaybook = playbooks.find((p) => p.id === playbookId);
   const spec = getInstrumentSpec(symbol);
@@ -249,7 +200,7 @@ export function TradeModal({
         tickSize: spec.tickSize,
         kind: "SL",
       }),
-    [slMode, stopLossInput, parsedEntryNum, direction, spec.tickSize]
+    [slMode, stopLossInput, parsedEntryNum, direction, spec.tickSize],
   );
 
   const resolvedTp = useMemo(
@@ -262,19 +213,19 @@ export function TradeModal({
         tickSize: spec.tickSize,
         kind: "TP",
       }),
-    [tpMode, takeProfitInput, parsedEntryNum, direction, spec.tickSize]
+    [tpMode, takeProfitInput, parsedEntryNum, direction, spec.tickSize],
   );
 
   const parsedEntryDate = useMemo(
     () => parseFlexibleTradeTime(entryTimeText, new Date(), timeTzMode),
-    [entryTimeText, timeTzMode]
+    [entryTimeText, timeTzMode],
   );
   const parsedExitDate = useMemo(
     () =>
       exitTimeText.trim()
         ? parseFlexibleTradeTime(exitTimeText, new Date(), timeTzMode)
         : null,
-    [exitTimeText, timeTzMode]
+    [exitTimeText, timeTzMode],
   );
 
   function formatForActiveTz(iso?: string | null, mode = timeTzMode): string {
@@ -286,10 +237,14 @@ export function TradeModal({
   function handleSwitchTimeTz(nextMode: "ET" | "LOCAL") {
     if (nextMode === timeTzMode) return;
     if (parsedEntryDate) {
-      setEntryTimeText(formatForActiveTz(parsedEntryDate.toISOString(), nextMode));
+      setEntryTimeText(
+        formatForActiveTz(parsedEntryDate.toISOString(), nextMode),
+      );
     }
     if (parsedExitDate) {
-      setExitTimeText(formatForActiveTz(parsedExitDate.toISOString(), nextMode));
+      setExitTimeText(
+        formatForActiveTz(parsedExitDate.toISOString(), nextMode),
+      );
     }
     setTimeTzMode(nextMode);
   }
@@ -321,8 +276,8 @@ export function TradeModal({
         accountId === AUTO_HINDSIGHT_ID
           ? 0
           : accountId === AUTO_PAPER_DEMO_ID
-          ? undefined
-          : activeAccount?.defaultFeePerSide,
+            ? undefined
+            : activeAccount?.defaultFeePerSide,
     });
   }, [
     symbol,
@@ -332,6 +287,7 @@ export function TradeModal({
     exitPrice,
     resolvedSl.price,
     commissions,
+    accountId,
     activeAccount,
   ]);
 
@@ -377,7 +333,7 @@ export function TradeModal({
 
   function handleSmartPricePaste(
     e: React.ClipboardEvent<HTMLInputElement>,
-    setter: (val: string) => void
+    setter: (val: string) => void,
   ) {
     const text = e.clipboardData.getData("text");
     if (!text) return;
@@ -388,10 +344,7 @@ export function TradeModal({
     }
   }
 
-  function handleSmartPriceChange(
-    raw: string,
-    setter: (val: string) => void
-  ) {
+  function handleSmartPriceChange(raw: string, setter: (val: string) => void) {
     // Allow smooth typing of digits, dots, or commas; immediately normalize formatted pastes like 26,724.25
     if (/[$,\s]/.test(raw)) {
       setter(sanitizePriceInput(raw));
@@ -403,7 +356,7 @@ export function TradeModal({
   async function uploadSingleFileToTrade(
     tradeId: string,
     file: File,
-    stage: string
+    stage: string,
   ) {
     const fd = new FormData();
     fd.append("file", file);
@@ -433,14 +386,14 @@ export function TradeModal({
           const uploaded = await uploadSingleFileToTrade(
             editingTrade.id,
             f,
-            uploadStage
+            uploadStage,
           );
           setExistingScreenshots((prev) => [...prev, uploaded]);
         }
         await onSaved();
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : "Gagal upload screenshot"
+          err instanceof Error ? err.message : "Gagal upload screenshot",
         );
       } finally {
         setUploadingScreen(false);
@@ -481,13 +434,13 @@ export function TradeModal({
 
   function toggleTag(id: string) {
     setSelectedTagIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
   }
 
   function toggleRule(rule: string) {
     setCheckedRules((prev) =>
-      prev.includes(rule) ? prev.filter((r) => r !== rule) : [...prev, rule]
+      prev.includes(rule) ? prev.filter((r) => r !== rule) : [...prev, rule],
     );
   }
 
@@ -501,13 +454,13 @@ export function TradeModal({
     }
     if (!parsedEntryDate) {
       setError(
-        "Format Waktu Entry tidak valid. Contoh: 21:35 atau 10/12/2026 21:35"
+        "Format Waktu Entry tidak valid. Contoh: 21:35 atau 10/12/2026 21:35",
       );
       return;
     }
     if (exitTimeText.trim() && !parsedExitDate) {
       setError(
-        "Format Waktu Exit tidak valid. Contoh: 21:55 atau 10/12/2026 21:55"
+        "Format Waktu Exit tidak valid. Contoh: 21:55 atau 10/12/2026 21:55",
       );
       return;
     }
@@ -537,7 +490,7 @@ export function TradeModal({
         const accJson = await accRes.json();
         if (!accRes.ok || !accJson.account?.id) {
           throw new Error(
-            accJson.error || "Gagal membuat akun Paper / Demo / Hindsight"
+            accJson.error || "Gagal membuat akun Paper / Demo / Hindsight",
           );
         }
         resolvedAccountId = accJson.account.id;
@@ -601,8 +554,6 @@ export function TradeModal({
     }
   }
 
-  if (!open) return null;
-
   const modeButtons: Array<{ id: LevelInputMode; label: string }> = [
     { id: "PRICE", label: "Harga" },
     { id: "POINTS", label: "Points" },
@@ -627,7 +578,9 @@ export function TradeModal({
                 : "Catat Transaksi Futures Baru"}
             </h2>
             <p className="text-xs text-white/75 mt-0.5">
-              Paste harga berformat (mis. <span className="font-mono text-teal-200">26,724.25</span>) otomatis dibersihkan, atau tekan{" "}
+              Paste harga berformat (mis.{" "}
+              <span className="font-mono text-teal-200">26,724.25</span>)
+              otomatis dibersihkan, atau tekan{" "}
               <kbd className="px-1.5 py-0.5 rounded-md bg-white/15 border border-white/25 text-white font-mono">
                 Ctrl+V
               </kbd>{" "}
@@ -762,8 +715,8 @@ export function TradeModal({
                     !liveCalc
                       ? "text-white/50"
                       : liveCalc.netPnl >= 0
-                      ? "text-emerald-300"
-                      : "text-rose-300"
+                        ? "text-emerald-300"
+                        : "text-rose-300"
                   }`}
                 >
                   {liveCalc ? formatUsd(liveCalc.netPnl, true) : "—"}
@@ -983,8 +936,8 @@ export function TradeModal({
                     slMode === "PRICE"
                       ? "Ketik / paste harga stop loss"
                       : slMode === "POINTS"
-                      ? "Jarak stop loss dalam points"
-                      : `Jarak stop loss dalam ticks (1 tick = ${spec.tickSize} pt)`
+                        ? "Jarak stop loss dalam points"
+                        : `Jarak stop loss dalam ticks (1 tick = ${spec.tickSize} pt)`
                   }
                   value={stopLossInput}
                   onPaste={(e) => handleSmartPricePaste(e, setStopLossInput)}
@@ -1034,8 +987,8 @@ export function TradeModal({
                     tpMode === "PRICE"
                       ? "Ketik / paste harga take profit"
                       : tpMode === "POINTS"
-                      ? "Jarak take profit dalam points"
-                      : `Jarak take profit dalam ticks (1 tick = ${spec.tickSize} pt)`
+                        ? "Jarak take profit dalam points"
+                        : `Jarak take profit dalam ticks (1 tick = ${spec.tickSize} pt)`
                   }
                   value={takeProfitInput}
                   onPaste={(e) => handleSmartPricePaste(e, setTakeProfitInput)}
@@ -1126,7 +1079,9 @@ export function TradeModal({
                   </label>
                   <button
                     type="button"
-                    onClick={() => setExitTimeText(formatForActiveTz(undefined))}
+                    onClick={() =>
+                      setExitTimeText(formatForActiveTz(undefined))
+                    }
                     className="text-[10px] font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
                   >
                     Sekarang
@@ -1288,7 +1243,10 @@ export function TradeModal({
                         >
                           <span
                             className="inline-block w-2 h-2 rounded-full mr-1.5"
-                            style={{ backgroundColor: tag.color }}
+                            style={{
+                              backgroundColor: tag.color,
+                              filter: "grayscale(1)",
+                            }}
                           />
                           {tag.label}
                         </button>
@@ -1422,7 +1380,7 @@ export function TradeModal({
                           type="button"
                           onClick={() =>
                             setQueuedFiles((prev) =>
-                              prev.filter((_, idx) => idx !== i)
+                              prev.filter((_, idx) => idx !== i),
                             )
                           }
                           className="cursor-pointer"

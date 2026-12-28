@@ -1,7 +1,7 @@
+import { Wordmark } from "@/components/FrontMark";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
-  Activity,
   ArrowUpRight,
   BarChart3,
   Brain,
@@ -64,22 +64,12 @@ export default async function LandingPage() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="fj-landing min-h-screen flex flex-col">
       <div className="max-w-6xl w-full mx-auto px-5 sm:px-8 pt-6 pb-20 flex-1">
         {/* Top Floating Liquid Glass Navigation Bar */}
-        <header className="liquid-glass rounded-full! px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
+        <header className="liquid-glass px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <div className="liquid-orb h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center shrink-0">
-              <Activity className="h-4 w-4 text-white drop-shadow" />
-            </div>
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="font-bold tracking-[-0.02em] text-base sm:text-lg text-[var(--ink-primary)] whitespace-nowrap">
-                FrontJournal
-              </span>
-              <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono liquid-pill text-[var(--ink-secondary)]">
-                NASDAQ FUTURES
-              </span>
-            </div>
+            <Wordmark />
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">

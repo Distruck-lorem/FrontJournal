@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   ChevronLeft,
@@ -33,18 +33,32 @@ interface CalendarTabProps {
 }
 
 const ACCOUNT_COLORS = [
-  "#2dd4bf",
-  "#60a5fa",
-  "#a78bfa",
-  "#f472b6",
-  "#fbbf24",
-  "#34d399",
-  "#fb923c",
-  "#22d3ee",
+  "#eee",
+  "#999",
+  "#666",
+  "#bbb",
+  "#888",
+  "#ccc",
+  "#aaa",
+  "#777",
 ];
 
+function heatCell(pnl: number, ratio: number): React.CSSProperties {
+  if (!pnl) return {};
+  const ink = "rgb(var(--tone) / " + (0.1 + ratio * 0.19).toFixed(3) + ")";
+  return {
+    background:
+      pnl > 0
+        ? ink
+        : "repeating-linear-gradient(135deg, transparent 0 5px, " +
+          ink +
+          " 5px 6px)",
+    borderColor: "rgb(var(--tone) / " + (0.22 + ratio * 0.34).toFixed(3) + ")",
+  };
+}
+
 function statusBadgeClass(
-  tone: "cyan" | "emerald" | "teal" | "rose" | "slate" | "violet"
+  tone: "cyan" | "emerald" | "teal" | "rose" | "slate" | "violet",
 ): string {
   switch (tone) {
     case "rose":
@@ -117,23 +131,30 @@ export function CalendarTab({
   focusDate,
 }: CalendarTabProps) {
   const todayNy = useMemo(() => getTodayNyParts(), []);
-  const [cursorDate, setCursorDate] = useState(
-    () => new Date(todayNy.year, todayNy.month, 1)
+  const detail = useRef<HTMLDivElement>(null);
+  const [cursorDate, setCursorDate] = useState(() => {
+    const [year, month] = (focusDate ?? "").split("-").map(Number);
+    return year && month
+      ? new Date(year, month - 1, 1)
+      : new Date(todayNy.year, todayNy.month, 1);
+  });
+  const [selectedDateStr, setSelectedDateStr] = useState<string | null>(
+    focusDate ?? null,
   );
-  const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
   const [showWeekends, setShowWeekends] = useState(false);
   const [accountFilter, setAccountFilter] = useState<string>("ALL");
-
-  // Jump to a requested date (e.g. from the breach notice)
-  useEffect(() => {
-    if (!focusDate) return;
-    const [fy, fm] = focusDate.split("-").map(Number);
-    if (fy && fm) {
-      setCursorDate(new Date(fy, fm - 1, 1));
-      setSelectedDateStr(focusDate);
-    }
-  }, [focusDate]);
-
+  function inspectDate(date: string | null) {
+    setSelectedDateStr(date);
+    if (window.matchMedia("(max-width:1279px)").matches)
+      requestAnimationFrame(() =>
+        detail.current?.scrollIntoView({
+          behavior: matchMedia("(prefers-reduced-motion:reduce)").matches
+            ? "instant"
+            : "smooth",
+          block: "start",
+        }),
+      );
+  }
   const accountMeta = useMemo(() => {
     const map = new Map<
       string,
@@ -159,11 +180,11 @@ export function CalendarTab({
 
   const hasMainAccounts = useMemo(
     () => accounts.some((a) => !isPracticeAccount(a)),
-    [accounts]
+    [accounts],
   );
   const hasPracticeAccounts = useMemo(
     () => accounts.some((a) => isPracticeAccount(a)),
-    [accounts]
+    [accounts],
   );
 
   const filteredTrades = useMemo(() => {
@@ -194,15 +215,17 @@ export function CalendarTab({
           emotionState: t.emotionState,
           hasMistakeTag: false,
         })),
-        0
+        0,
       ),
-    [filteredTrades]
+    [filteredTrades],
   );
 
   // Per-day per-account breakdown (NY date)
   const dayAccountMap = useMemo(() => {
-    const map: Record<string, Record<string, { pnl: number; trades: number }>> =
-      {};
+    const map: Record<
+      string,
+      Record<string, { pnl: number; trades: number }>
+    > = {};
     for (const t of filteredTrades) {
       if (t.status === "OPEN") continue;
       const d = toNyDate(t.entryTime);
@@ -217,10 +240,17 @@ export function CalendarTab({
   }, [filteredTrades]);
 
   const breachByDate = useMemo(() => {
-    const map: Record<string, Array<{ accountId: string; reason: string }>> = {};
+    const map: Record<
+      string,
+      Array<{ accountId: string; reason: string }>
+    > = {};
     for (const [accountId, info] of Object.entries(breachInfoByAccount)) {
       if (!info.breached || !info.breachNyDate) continue;
-      if (accountFilter === "ALL" && hasMainAccounts && accountMeta.get(accountId)?.isPractice) {
+      if (
+        accountFilter === "ALL" &&
+        hasMainAccounts &&
+        accountMeta.get(accountId)?.isPractice
+      ) {
         continue;
       }
       if (
@@ -237,7 +267,7 @@ export function CalendarTab({
       });
     }
     return map;
-  }, [breachInfoByAccount, accountFilter]);
+  }, [breachInfoByAccount, accountFilter, accountMeta, hasMainAccounts]);
 
   const year = cursorDate.getFullYear();
   const month = cursorDate.getMonth();
@@ -274,7 +304,7 @@ export function CalendarTab({
         } else {
           const dateStr = `${year}-${String(month + 1).padStart(
             2,
-            "0"
+            "0",
           )}-${String(currentDay).padStart(2, "0")}`;
           const stat = summary.dailyCalendar[dateStr];
           if (stat) {
@@ -295,7 +325,9 @@ export function CalendarTab({
   // In 5-day (Mon-Fri) mode, omit any edge week where Mon-Fri has no dates in this month
   const visibleWeeks = useMemo(() => {
     if (showWeekends) return weeks;
-    return weeks.filter((w) => w.days.slice(0, 5).some((d) => d.dayNum !== null));
+    return weeks.filter((w) =>
+      w.days.slice(0, 5).some((d) => d.dayNum !== null),
+    );
   }, [weeks, showWeekends]);
 
   const monthStats = useMemo(() => {
@@ -350,7 +382,9 @@ export function CalendarTab({
 
   const selectedDayTrades = useMemo(() => {
     if (!selectedDateStr) return [];
-    return filteredTrades.filter((t) => toNyDate(t.entryTime) === selectedDateStr);
+    return filteredTrades.filter(
+      (t) => toNyDate(t.entryTime) === selectedDateStr,
+    );
   }, [selectedDateStr, filteredTrades]);
 
   const selectedDayAccounts = useMemo(() => {
@@ -495,45 +529,45 @@ export function CalendarTab({
           />
           {(accountFilter === "ALL" || accountFilter === "ALL_WITH_SIM") &&
             accounts.length > 1 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {accounts
-                .filter((acc) =>
-                  accountFilter === "ALL_WITH_SIM" || !hasMainAccounts
-                    ? true
-                    : !isPracticeAccount(acc)
-                )
-                .map((acc) => {
-                const meta = accountMeta.get(acc.id);
-                if (!meta) return null;
-                return (
-                  <button
-                    key={acc.id}
-                    type="button"
-                    onClick={() => setAccountFilter(acc.id)}
-                    title={`${acc.name} • ${meta.badge.label}`}
-                    className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full liquid-pill text-[10px] font-semibold cursor-pointer"
-                  >
-                    <span
-                      className="h-2 w-2 rounded-full shrink-0"
-                      style={{ background: meta.color }}
-                    />
-                    <span
-                      className={`max-w-[110px] truncate ${
-                        meta.status === "BREACHED" && !meta.isPractice
-                          ? "line-through opacity-70"
-                          : ""
-                      }`}
-                    >
-                      {acc.name}
-                    </span>
-                    {meta.status === "BREACHED" && !meta.isPractice && (
-                      <ShieldAlert className="h-3 w-3 text-rose-400 shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {accounts
+                  .filter((acc) =>
+                    accountFilter === "ALL_WITH_SIM" || !hasMainAccounts
+                      ? true
+                      : !isPracticeAccount(acc),
+                  )
+                  .map((acc) => {
+                    const meta = accountMeta.get(acc.id);
+                    if (!meta) return null;
+                    return (
+                      <button
+                        key={acc.id}
+                        type="button"
+                        onClick={() => setAccountFilter(acc.id)}
+                        title={`${acc.name} • ${meta.badge.label}`}
+                        className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full liquid-pill text-[10px] font-semibold cursor-pointer"
+                      >
+                        <span
+                          className="h-2 w-2 rounded-full shrink-0"
+                          style={{ background: meta.color }}
+                        />
+                        <span
+                          className={`max-w-[110px] truncate ${
+                            meta.status === "BREACHED" && !meta.isPractice
+                              ? "line-through opacity-70"
+                              : ""
+                          }`}
+                        >
+                          {acc.name}
+                        </span>
+                        {meta.status === "BREACHED" && !meta.isPractice && (
+                          <ShieldAlert className="h-3 w-3 text-rose-400 shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+              </div>
+            )}
         </div>
 
         {/* Enriched Monthly Summary Strip */}
@@ -550,8 +584,8 @@ export function CalendarTab({
                   monthStats.pnl > 0
                     ? "var(--pnl-pos)"
                     : monthStats.pnl < 0
-                    ? "var(--pnl-neg)"
-                    : "var(--ink-primary)",
+                      ? "var(--pnl-neg)"
+                      : "var(--ink-primary)",
               }}
             >
               {formatUsd(monthStats.pnl, true)}
@@ -588,7 +622,7 @@ export function CalendarTab({
             disabled={!monthStats.bestDay}
             onClick={() => {
               if (monthStats.bestDay) {
-                setSelectedDateStr(monthStats.bestDay.dateStr);
+                inspectDate(monthStats.bestDay.dateStr);
               }
             }}
             className={`liquid-glass-subtle px-4 py-3 text-left flex flex-col justify-between transition ${
@@ -619,7 +653,7 @@ export function CalendarTab({
             disabled={!monthStats.worstDay}
             onClick={() => {
               if (monthStats.worstDay) {
-                setSelectedDateStr(monthStats.worstDay.dateStr);
+                inspectDate(monthStats.worstDay.dateStr);
               }
             }}
             className={`liquid-glass-subtle px-4 py-3 text-left flex flex-col justify-between transition ${
@@ -665,24 +699,13 @@ export function CalendarTab({
 
             <div className="space-y-1.5 sm:space-y-2">
               {visibleWeeks.map((week, wIdx) => {
-                const rowDays = showWeekends ? week.days : week.days.slice(0, 5);
+                const rowDays = showWeekends
+                  ? week.days
+                  : week.days.slice(0, 5);
 
-                const weekStyle: React.CSSProperties =
-                  week.weekTrades > 0
-                    ? week.weekPnl > 0
-                      ? {
-                          background:
-                            "linear-gradient(150deg, rgba(16, 185, 129, 0.2) 0%, rgba(15, 36, 42, 0.72) 100%)",
-                          borderColor: "rgba(52, 211, 153, 0.34)",
-                        }
-                      : week.weekPnl < 0
-                      ? {
-                          background:
-                            "linear-gradient(150deg, rgba(244, 63, 94, 0.2) 0%, rgba(36, 16, 28, 0.72) 100%)",
-                          borderColor: "rgba(251, 113, 133, 0.34)",
-                        }
-                      : {}
-                    : {};
+                const weekStyle = week.weekTrades
+                  ? heatCell(week.weekPnl, 0.65)
+                  : {};
 
                 return (
                   <div
@@ -705,7 +728,7 @@ export function CalendarTab({
                       const dayNews = eventsByNyDate[cell.dateStr] ?? [];
                       const dayBreaches = breachByDate[cell.dateStr] ?? [];
                       const dayAccountIds = Object.keys(
-                        dayAccountMap[cell.dateStr] ?? {}
+                        dayAccountMap[cell.dateStr] ?? {},
                       );
 
                       // Dynamic heatmap intensity proportional to monthly peak
@@ -713,39 +736,18 @@ export function CalendarTab({
                         stat && monthStats.maxAbsDayPnl > 0
                           ? Math.min(
                               1,
-                              Math.abs(stat.netPnl) / monthStats.maxAbsDayPnl
+                              Math.abs(stat.netPnl) / monthStats.maxAbsDayPnl,
                             )
                           : 0;
-                      const bgAlpha = 0.1 + rawRatio * 0.22; // 0.10 .. 0.32
-                      const borderAlpha = 0.22 + rawRatio * 0.34; // 0.22 .. 0.56
-
-                      const inlineStyle: React.CSSProperties = stat
-                        ? stat.netPnl > 0
-                          ? {
-                              background: `rgba(16, 185, 129, ${bgAlpha.toFixed(
-                                3
-                              )})`,
-                              borderColor: `rgba(52, 211, 153, ${borderAlpha.toFixed(
-                                3
-                              )})`,
-                            }
-                          : stat.netPnl < 0
-                          ? {
-                              background: `rgba(244, 63, 94, ${bgAlpha.toFixed(
-                                3
-                              )})`,
-                              borderColor: `rgba(251, 113, 133, ${borderAlpha.toFixed(
-                                3
-                              )})`,
-                            }
-                          : {}
+                      const inlineStyle = stat
+                        ? heatCell(stat.netPnl, rawRatio)
                         : {};
 
                       return (
                         <button
                           key={cIdx}
                           type="button"
-                          onClick={() => setSelectedDateStr(cell.dateStr)}
+                          onClick={() => inspectDate(cell.dateStr)}
                           style={inlineStyle}
                           className={`relative h-20 sm:h-26 p-1.5 sm:p-2.5 rounded-xl sm:rounded-2xl border text-left flex flex-col justify-between overflow-hidden transition cursor-pointer ${
                             !stat
@@ -755,10 +757,10 @@ export function CalendarTab({
                             isSelected
                               ? "ring-2 ring-[var(--accent-primary)] scale-[1.015]"
                               : dayBreaches.length > 0
-                              ? "ring-1 ring-rose-500/80"
-                              : isTodayNy
-                              ? "ring-1 ring-teal-400/75"
-                              : ""
+                                ? "ring-1 ring-rose-500/80"
+                                : isTodayNy
+                                  ? "ring-1 ring-teal-400/75"
+                                  : ""
                           }`}
                         >
                           {/* Top Row: Day Number + Account Dots + Breach + News Dots */}
@@ -780,7 +782,8 @@ export function CalendarTab({
                                     title={dayAccountIds
                                       .map(
                                         (id) =>
-                                          accountMeta.get(id)?.account.name ?? ""
+                                          accountMeta.get(id)?.account.name ??
+                                          "",
                                       )
                                       .join(" • ")}
                                   >
@@ -790,7 +793,8 @@ export function CalendarTab({
                                         className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full ring-1 ring-black/30"
                                         style={{
                                           background:
-                                            accountMeta.get(id)?.color ?? "#94a3b8",
+                                            accountMeta.get(id)?.color ??
+                                            "#999999",
                                         }}
                                       />
                                     ))}
@@ -804,13 +808,15 @@ export function CalendarTab({
                                   title={dayBreaches
                                     .map(
                                       (b) =>
-                                        `${accountMeta.get(b.accountId)?.account.name ?? "Akun"} BREACHED — ${b.reason}`
+                                        `${accountMeta.get(b.accountId)?.account.name ?? "Akun"} BREACHED — ${b.reason}`,
                                     )
                                     .join(" • ")}
                                   className="inline-flex items-center gap-0.5 px-1 sm:px-1.5 py-0.5 rounded-full bg-rose-500/90 text-white text-[8px] sm:text-[9px] font-mono font-bold leading-none"
                                 >
                                   <ShieldAlert className="h-2.5 w-2.5" />
-                                  <span className="hidden sm:inline">BREACH</span>
+                                  <span className="hidden sm:inline">
+                                    BREACH
+                                  </span>
                                 </span>
                               )}
                               {dayNews.length > 0 && (
@@ -821,15 +827,17 @@ export function CalendarTab({
                                       (e) =>
                                         `${
                                           e.impact === "High" ? "🔴" : "🟠"
-                                        } ${e.title}`
+                                        } ${e.title}`,
                                     )
                                     .join(" • ")}
                                 >
                                   {dayNews.some((e) => e.impact === "High") && (
-                                    <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.8)]" />
+                                    <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-rose-500 shadow-[0_0_6px_rgba(210,210,210,0.2)]" />
                                   )}
-                                  {dayNews.some((e) => e.impact === "Medium") && (
-                                    <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.75)]" />
+                                  {dayNews.some(
+                                    (e) => e.impact === "Medium",
+                                  ) && (
+                                    <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(210,210,210,0.2)]" />
                                   )}
                                 </div>
                               )}
@@ -860,7 +868,9 @@ export function CalendarTab({
                                 </span>
                               </div>
                               <div className="text-[9px] sm:text-[10px] font-mono text-[var(--ink-secondary)] truncate">
-                                <span className="sm:hidden">{stat.trades}t</span>
+                                <span className="sm:hidden">
+                                  {stat.trades}t
+                                </span>
                                 <span className="hidden sm:inline">
                                   {stat.trades} trd • {formatR(stat.rTotal)}
                                 </span>
@@ -914,8 +924,8 @@ export function CalendarTab({
                             week.weekPnl > 0
                               ? "text-emerald-300"
                               : week.weekPnl < 0
-                              ? "text-rose-300"
-                              : "text-white/45"
+                                ? "text-rose-300"
+                                : "text-white/45"
                           }`}
                         >
                           {week.weekTrades > 0
@@ -955,8 +965,8 @@ export function CalendarTab({
                       week.weekPnl > 0
                         ? "text-emerald-300"
                         : week.weekPnl < 0
-                        ? "text-rose-300"
-                        : "text-white/50"
+                          ? "text-rose-300"
+                          : "text-white/50"
                     }`}
                   >
                     {week.weekTrades > 0
@@ -971,7 +981,10 @@ export function CalendarTab({
       </div>
 
       {/* Layered Stacked Daily Review Panel */}
-      <div className="liquid-stacked self-start">
+      <div
+        ref={detail}
+        className="liquid-stacked self-start scroll-mt-3 xl:sticky xl:top-5"
+      >
         <div className="liquid-glass p-6 sm:p-7">
           <h3 className="text-base font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
             Review Sesi Harian{" "}
@@ -984,8 +997,8 @@ export function CalendarTab({
             )}
           </h3>
           <p className="text-xs text-[var(--ink-secondary)] mt-1">
-            Klik salah satu tanggal di kalender untuk memeriksa rincian eksekusi,
-            news USD, & screenshot chart (waktu bursa NY).
+            Klik salah satu tanggal di kalender untuk memeriksa rincian
+            eksekusi, news USD, & screenshot chart (waktu bursa NY).
           </p>
 
           {selectedDateStr &&
@@ -1041,7 +1054,7 @@ export function CalendarTab({
                       </span>
                       <span
                         className={`shrink-0 px-2 py-0.5 rounded-full text-[9px] font-mono font-bold border ${statusBadgeClass(
-                          row.meta!.badge.tone
+                          row.meta!.badge.tone,
                         )}`}
                       >
                         {row.meta!.badge.shortLabel}
@@ -1141,14 +1154,16 @@ export function CalendarTab({
                     <div className="mt-2 flex items-center gap-1.5 text-[10px] min-w-0">
                       <span
                         className="h-2 w-2 rounded-full shrink-0"
-                        style={{ background: accountMeta.get(t.accountId)!.color }}
+                        style={{
+                          background: accountMeta.get(t.accountId)!.color,
+                        }}
                       />
                       <span className="font-semibold text-[var(--ink-secondary)] truncate">
                         {accountMeta.get(t.accountId)!.account.name}
                       </span>
                       <span
                         className={`shrink-0 px-1.5 py-0.5 rounded-full font-mono font-bold border ${statusBadgeClass(
-                          accountMeta.get(t.accountId)!.badge.tone
+                          accountMeta.get(t.accountId)!.badge.tone,
                         )}`}
                       >
                         {accountMeta.get(t.accountId)!.badge.shortLabel}

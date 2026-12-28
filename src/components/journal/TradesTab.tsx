@@ -9,7 +9,7 @@ import {
   Clock,
   Edit3,
   Image as ImageIcon,
-  Plus,
+  SlidersHorizontal,
   Search,
   ShieldAlert,
   Table2,
@@ -35,7 +35,6 @@ interface TradesTabProps {
   playbooks: JournalPlaybook[];
   tags: JournalTag[];
   tradeNewsMatches: Record<string, TradeNewsMatch>;
-  onNewTrade: () => void;
   onPreviewTrade: (trade: JournalTrade) => void;
   onEditTrade: (trade: JournalTrade) => void;
   onDeleteTrade: (tradeId: string) => Promise<void>;
@@ -88,19 +87,26 @@ export function TradesTab({
   playbooks,
   tags,
   tradeNewsMatches,
-  onNewTrade,
   onPreviewTrade,
   onEditTrade,
   onDeleteTrade,
 }: TradesTabProps) {
-  const [viewMode, setViewMode] = useState<TradesViewMode>("BOOK");
+  const [viewMode, setViewMode] = useState<TradesViewMode>(() => {
+    try {
+      return localStorage.getItem(VIEW_MODE_STORAGE_KEY) === "TABLE"
+        ? "TABLE"
+        : "BOOK";
+    } catch {
+      return "BOOK";
+    }
+  });
   const [accountFilter, setAccountFilter] = useState<string>("ALL_MAIN");
   const [symbolFilter, setSymbolFilter] = useState("ALL");
   const [sessionFilter, setSessionFilter] = useState("ALL");
   const [directionFilter, setDirectionFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [collapsedDays, setCollapsedDays] = useState<Record<string, boolean>>(
-    {}
+    {},
   );
 
   // Sync only if the user explicitly changes the top account switcher while viewing Jurnal
@@ -113,22 +119,15 @@ export function TradesTab({
     if (prevTopAccountRef.current !== selectedAccountId) {
       prevTopAccountRef.current = selectedAccountId;
       setAccountFilter(
-        selectedAccountId === "ALL" ? "ALL_MAIN" : selectedAccountId
+        selectedAccountId === "ALL" ? "ALL_MAIN" : selectedAccountId,
       );
     }
   }, [selectedAccountId]);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(VIEW_MODE_STORAGE_KEY);
-      if (saved === "BOOK" || saved === "TABLE") {
-        setViewMode(saved);
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
-
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterCount =
+    [symbolFilter, sessionFilter, directionFilter].filter((v) => v !== "ALL")
+      .length + Number(accountFilter !== "ALL_MAIN");
   function handleChangeViewMode(mode: TradesViewMode) {
     setViewMode(mode);
     try {
@@ -140,25 +139,25 @@ export function TradesTab({
 
   const playbookMap = useMemo(
     () => new Map(playbooks.map((p) => [p.id, p.name])),
-    [playbooks]
+    [playbooks],
   );
   const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
   const accountMap = useMemo(
     () => new Map(accounts.map((a) => [a.id, a])),
-    [accounts]
+    [accounts],
   );
 
   const hasMainAccounts = useMemo(
     () => accounts.some((a) => !isPracticeAccount(a)),
-    [accounts]
+    [accounts],
   );
   const hasPracticeAccounts = useMemo(
     () => accounts.some((a) => isPracticeAccount(a)),
-    [accounts]
+    [accounts],
   );
   const hasBreachedAccounts = useMemo(
     () => accounts.some((a) => a.lifecycleStatus === "BREACHED"),
-    [accounts]
+    [accounts],
   );
 
   const filtered = useMemo(() => {
@@ -174,7 +173,8 @@ export function TradesTab({
         if (t.accountId !== accountFilter) return false;
       }
       if (symbolFilter !== "ALL" && t.symbol !== symbolFilter) return false;
-      if (sessionFilter !== "ALL" && t.nySession !== sessionFilter) return false;
+      if (sessionFilter !== "ALL" && t.nySession !== sessionFilter)
+        return false;
       if (directionFilter !== "ALL" && t.direction !== directionFilter)
         return false;
       if (search.trim()) {
@@ -216,13 +216,13 @@ export function TradesTab({
     }
 
     const sortedKeys = Array.from(groups.keys()).sort((a, b) =>
-      b.localeCompare(a)
+      b.localeCompare(a),
     );
 
     return sortedKeys.map((dateKey, idx) => {
       const dayTrades = [...(groups.get(dateKey) ?? [])].sort(
         (a, b) =>
-          new Date(a.entryTime).getTime() - new Date(b.entryTime).getTime()
+          new Date(a.entryTime).getTime() - new Date(b.entryTime).getTime(),
       );
       let netPnl = 0;
       let wins = 0;
@@ -294,10 +294,10 @@ export function TradesTab({
           isBreached
             ? "bg-rose-500/15 text-rose-400 border-rose-400/40"
             : acc.accountType === "hindsight"
-            ? "bg-violet-500/15 text-violet-400 border-violet-400/40"
-            : acc.accountType === "demo"
-            ? "bg-cyan-500/15 text-cyan-400 border-cyan-400/40"
-            : "liquid-pill text-[var(--ink-secondary)] border-[var(--glass-border-subtle)]"
+              ? "bg-violet-500/15 text-violet-400 border-violet-400/40"
+              : acc.accountType === "demo"
+                ? "bg-cyan-500/15 text-cyan-400 border-cyan-400/40"
+                : "liquid-pill text-[var(--ink-secondary)] border-[var(--glass-border-subtle)]"
         }`}
       >
         {isBreached && <ShieldAlert className="h-3 w-3 shrink-0" />}
@@ -314,9 +314,9 @@ export function TradesTab({
   return (
     <div className="space-y-5 pb-4">
       {/* Translucent Filter Pills, View Switcher & Search Bar */}
-      <div className="liquid-glass p-4 sm:p-5 space-y-3.5 sm:space-y-4">
+      <div className="liquid-glass fj-tools">
         <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center justify-between gap-2.5 sm:gap-3">
-          <div className="relative w-full lg:flex-1 lg:min-w-56 lg:max-w-sm">
+          <div className="relative w-full lg:flex-1 lg:min-w-56">
             <Search className="h-4 w-4 text-[var(--ink-muted)] absolute left-4 top-3" />
             <input
               type="text"
@@ -327,7 +327,7 @@ export function TradesTab({
             />
           </div>
 
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+          <div className="flex items-center justify-between gap-2">
             {/* Book vs Table View Mode Toggle */}
             <div
               role="group"
@@ -360,6 +360,21 @@ export function TradesTab({
               </button>
             </div>
 
+            <button
+              type="button"
+              aria-expanded={filtersOpen}
+              aria-controls="journal-filters"
+              onClick={() => setFiltersOpen(!filtersOpen)}
+              className="liquid-pill fj-filter-btn"
+            >
+              <SlidersHorizontal size={15} /> Filter{" "}
+              {filterCount > 0 && "(" + filterCount + ")"}
+            </button>
+          </div>
+        </div>
+        <div id="journal-filters" hidden={!filtersOpen}>
+          <div className="fj-filter-fields">
+            {" "}
             {accounts.length > 1 && (
               <LiquidSelect
                 ariaLabel="Filter akun jurnal"
@@ -368,15 +383,17 @@ export function TradesTab({
                 className="col-span-2 sm:col-span-1 w-full sm:w-52"
                 triggerClassName="liquid-pill px-3.5 py-2 rounded-full text-xs font-semibold"
                 menuMinWidth={240}
-                icon={<Wallet className="h-3.5 w-3.5 text-[var(--accent-primary)]" />}
+                icon={
+                  <Wallet className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                }
                 options={[
                   {
                     value: "ALL_MAIN",
                     label: hasBreachedAccounts
                       ? "Semua Akun (+ Breached)"
                       : hasPracticeAccounts && hasMainAccounts
-                      ? "Semua Akun Utama"
-                      : "Semua Akun",
+                        ? "Semua Akun Utama"
+                        : "Semua Akun",
                   },
                   ...(hasPracticeAccounts && hasMainAccounts
                     ? [
@@ -418,7 +435,6 @@ export function TradesTab({
                 ]}
               />
             )}
-
             <LiquidSelect
               ariaLabel="Filter arah posisi"
               value={directionFilter}
@@ -432,7 +448,6 @@ export function TradesTab({
                 { value: "SHORT", label: "SHORT" },
               ]}
             />
-
             <LiquidSelect
               ariaLabel="Filter sesi New York"
               value={sessionFilter}
@@ -450,19 +465,7 @@ export function TradesTab({
                 { value: "ASIA", label: "Asia" },
               ]}
             />
-
-            <button
-              type="button"
-              onClick={onNewTrade}
-              className="col-span-2 sm:col-span-1 liquid-cta px-5 py-2.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="h-4 w-4" />
-              Catat Trade Baru
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          </div>{" "}
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
             {symbolChips.map((sym) => {
               const active = symbolFilter === sym;
@@ -482,26 +485,26 @@ export function TradesTab({
               );
             })}
           </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-[var(--ink-secondary)]">
-            <span className="liquid-pill px-3 py-1 rounded-full">
-              {filteredSummary.totalDays} Hari • {filteredSummary.totalTrades} Trade
-            </span>
-            <span className="liquid-pill px-3 py-1 rounded-full">
-              WR {filteredSummary.winRate.toFixed(0)}%
-            </span>
-            <span
-              className="liquid-pill px-3 py-1 rounded-full font-bold"
-              style={{
-                color:
-                  filteredSummary.netPnl >= 0
-                    ? "var(--pnl-pos)"
-                    : "var(--pnl-neg)",
-              }}
-            >
-              {formatUsd(filteredSummary.netPnl, true)}
-            </span>
-          </div>
+        </div>{" "}
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-[var(--ink-secondary)]">
+          <span className="liquid-pill px-3 py-1 rounded-full">
+            {filteredSummary.totalDays} Hari • {filteredSummary.totalTrades}{" "}
+            Trade
+          </span>
+          <span className="liquid-pill px-3 py-1 rounded-full">
+            WR {filteredSummary.winRate.toFixed(0)}%
+          </span>
+          <span
+            className="liquid-pill px-3 py-1 rounded-full font-bold"
+            style={{
+              color:
+                filteredSummary.netPnl >= 0
+                  ? "var(--pnl-pos)"
+                  : "var(--pnl-neg)",
+            }}
+          >
+            {formatUsd(filteredSummary.netPnl, true)}
+          </span>
         </div>
       </div>
 
@@ -515,7 +518,7 @@ export function TradesTab({
             </div>
             <p className="text-xs text-[var(--ink-muted)] max-w-md mx-auto">
               Belum ada transaksi yang sesuai filter. Klik{" "}
-              <strong>Catat Trade Baru</strong> untuk menulis entri pertamamu.
+              <strong>Catat Trade</strong> untuk menulis entri pertamamu.
             </p>
           </div>
         ) : (
@@ -525,7 +528,7 @@ export function TradesTab({
               return (
                 <section key={chapter.dateKey} className="space-y-3.5">
                   {/* Editorial Book Chapter Header (Per Trading Day) */}
-                  <div className="liquid-glass-deep px-5 sm:px-6 py-3.5 sm:py-4 rounded-3xl! flex flex-wrap items-center justify-between gap-3">
+                  <div className="fj-day">
                     <button
                       type="button"
                       onClick={() => toggleChapter(chapter.dateKey)}
@@ -541,7 +544,8 @@ export function TradesTab({
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-teal-200/90 font-bold">
-                            Halaman #{String(chapter.chapterNumber).padStart(2, "0")}
+                            Halaman #
+                            {String(chapter.chapterNumber).padStart(2, "0")}
                           </span>
                           <span className="text-white/35">•</span>
                           <span className="text-[11px] font-mono text-white/75">
@@ -607,7 +611,8 @@ export function TradesTab({
                                   <div className="space-y-1.5 min-w-0">
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--ink-muted)]">
-                                        Entri #{String(tradeIdx + 1).padStart(2, "0")}
+                                        Entri #
+                                        {String(tradeIdx + 1).padStart(2, "0")}
                                       </span>
                                       <span className="text-[var(--ink-muted)]">
                                         •
@@ -655,7 +660,8 @@ export function TradesTab({
                                           className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border"
                                           style={{
                                             background: "var(--pnl-pos-bg)",
-                                            borderColor: "var(--pnl-pos-border)",
+                                            borderColor:
+                                              "var(--pnl-pos-border)",
                                             color: "var(--pnl-pos)",
                                           }}
                                         >
@@ -667,7 +673,8 @@ export function TradesTab({
                                           className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border"
                                           style={{
                                             background: "var(--pnl-neg-bg)",
-                                            borderColor: "var(--pnl-neg-border)",
+                                            borderColor:
+                                              "var(--pnl-neg-border)",
                                             color: "var(--pnl-neg)",
                                           }}
                                         >
@@ -802,7 +809,10 @@ export function TradesTab({
                                       >
                                         <span
                                           className="h-1.5 w-1.5 rounded-full shrink-0"
-                                          style={{ backgroundColor: tg.color }}
+                                          style={{
+                                            backgroundColor: tg.color,
+                                            filter: "grayscale(1)",
+                                          }}
                                         />
                                         {tg.label}
                                       </span>
@@ -857,23 +867,26 @@ export function TradesTab({
                                       </p>
                                     ) : (
                                       <p className="text-xs italic text-[var(--ink-muted)] leading-[28px]">
-                                        Belum ada catatan evaluasi tertulis — klik kartu atau ikon edit untuk menambahkan refleksi setup.
+                                        Belum ada catatan evaluasi tertulis —
+                                        klik kartu atau ikon edit untuk
+                                        menambahkan refleksi setup.
                                       </p>
                                     )}
                                   </div>
 
-                                  {t.checkedRules && t.checkedRules.length > 0 && (
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {t.checkedRules.map((rule) => (
-                                        <span
-                                          key={rule}
-                                          className="liquid-pill px-2.5 py-0.5 rounded-full text-[10px] text-[var(--ink-secondary)]"
-                                        >
-                                          ✓ {rule}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  )}
+                                  {t.checkedRules &&
+                                    t.checkedRules.length > 0 && (
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {t.checkedRules.map((rule) => (
+                                          <span
+                                            key={rule}
+                                            className="liquid-pill px-2.5 py-0.5 rounded-full text-[10px] text-[var(--ink-secondary)]"
+                                          >
+                                            ✓ {rule}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
                                 </div>
 
                                 {/* Inline Chart Screenshots Preview */}
@@ -1002,7 +1015,8 @@ export function TradesTab({
                   {/* Meta Row: Time, Prices, Points, R */}
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[var(--ink-secondary)]">
                     <span>
-                      {formatNyTime(t.entryTime)} • {t.nySession.replace("_", " ")}
+                      {formatNyTime(t.entryTime)} •{" "}
+                      {t.nySession.replace("_", " ")}
                     </span>
                     <span className="font-semibold">
                       <span
@@ -1112,7 +1126,9 @@ export function TradesTab({
                     <th className="py-4 px-4 font-semibold">R-Multiple</th>
                     <th className="py-4 px-4 font-semibold">Playbook & Tag</th>
                     <th className="py-4 px-4 font-semibold">Disiplin</th>
-                    <th className="py-4 px-4 text-right font-semibold">Net PnL</th>
+                    <th className="py-4 px-4 text-right font-semibold">
+                      Net PnL
+                    </th>
                     <th className="py-4 px-5 text-right font-semibold">Aksi</th>
                   </tr>
                 </thead>

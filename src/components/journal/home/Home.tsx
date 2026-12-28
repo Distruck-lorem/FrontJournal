@@ -1,4 +1,5 @@
 "use client";
+import { FrontMark } from "../../FrontMark";
 import {
   useEffect,
   useEffectEvent,
@@ -55,6 +56,7 @@ import {
 import "./home.css";
 
 interface Props {
+  onIntro: () => void;
   userId: string;
   accounts: JournalAccount[];
   accountId: string;
@@ -216,6 +218,7 @@ function Spark({
 }
 
 export function Home({
+  onIntro,
   userId,
   accounts,
   accountId,
@@ -424,11 +427,12 @@ export function Home({
             <button
               className="brand"
               aria-label="FrontJournal, ulangi intro"
-              onClick={replay}
+              onClick={() => {
+                onIntro();
+                replay();
+              }}
             >
-              <svg viewBox="0 0 38 32" fill="currentColor">
-                <path d="M12 2H38L34 9H17L6.5 29H0Z M18 13H31L27 20H14Z M12 23H20L16.5 29H9Z" />
-              </svg>
+              <FrontMark />
               <span>
                 Front<span className="dim">Journal</span>
               </span>

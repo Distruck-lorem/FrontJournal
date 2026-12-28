@@ -382,7 +382,7 @@ export function TradePreviewModal({
                     >
                       <span
                         className="inline-block w-2 h-2 rounded-full mr-1.5"
-                        style={{ backgroundColor: tg.color }}
+                        style={{ backgroundColor: tg.color, filter: "grayscale(1)" }}
                       />
                       {tg.label}
                     </span>

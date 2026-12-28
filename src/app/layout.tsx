@@ -1,26 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { PwaProvider } from "@/components/PwaProvider";
 import "./globals.css";
 
-const plusJakarta = Plus_Jakarta_Sans({
-  variable: "--font-plus-jakarta",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  style: ["normal", "italic"],
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
-
 export const metadata: Metadata = {
   title: "FrontJournal | NASDAQ Futures Trading Journal",
   description:
-    "Liquid Glass cloud trading journal, customizable prop firm rules engine, prop firm hub, PnL calendar, playbook tracker, and broker CSV importer for NASDAQ Futures (NQ & MNQ).",
+    "FrontJournal cloud trading journal, customizable prop firm rules engine, prop firm hub, PnL calendar, playbook tracker, and broker CSV importer for NASDAQ Futures (NQ & MNQ).",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
@@ -48,8 +34,8 @@ export const viewport: Viewport = {
   maximumScale: 5,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#04070d" },
-    { media: "(prefers-color-scheme: light)", color: "#dde9f2" },
+    { media: "(prefers-color-scheme: dark)", color: "#050505" },
+    { media: "(prefers-color-scheme: light)", color: "#f4f4f4" },
   ],
 };
 
@@ -74,19 +60,12 @@ export default function RootLayout({
       lang="id"
       data-theme="dark"
       suppressHydrationWarning
-      className={`${plusJakarta.variable} ${jetbrainsMono.variable} dark h-full antialiased`}
+      className="dark h-full antialiased"
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-full text-[var(--ink-primary)] flex flex-col relative overflow-x-hidden selection:bg-teal-400/30">
-        {/* Global Atmospheric Backdrop & Ambient Glow Orbs */}
-        <div aria-hidden="true" className="liquid-backdrop">
-          <div className="ambient-orb ambient-orb-1" />
-          <div className="ambient-orb ambient-orb-2" />
-          <div className="ambient-orb ambient-orb-3" />
-        </div>
-
+      <body className="min-h-full text-[var(--ink-primary)] flex flex-col relative overflow-x-hidden">
         <ThemeProvider>
           {children}
           <PwaProvider />

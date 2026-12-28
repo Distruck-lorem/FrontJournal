@@ -1,6 +1,7 @@
 "use client";
 
-import { Activity, RefreshCw, WifiOff } from "lucide-react";
+import { Wordmark } from "@/components/FrontMark";
+import { RefreshCw, WifiOff } from "lucide-react";
 
 export default function OfflinePage() {
   return (
@@ -12,8 +13,7 @@ export default function OfflinePage() {
 
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--accent-primary)]">
-            <Activity className="h-3.5 w-3.5" />
-            FrontJournal
+            <Wordmark />
           </div>
           <h1 className="text-xl font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
             Koneksi Internet Terputus
