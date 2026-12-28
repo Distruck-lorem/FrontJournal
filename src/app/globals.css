@@ -389,7 +389,7 @@ a.liquid-cta:hover {
   overflow: hidden;
   background: #030303;
   color: white;
-  animation: fj-lift 1.62s var(--ease-out-fj) forwards;
+  animation: fj-lift 1.62s ease-in-out forwards;
 }
 .fj-intro-field,
 .fj-auth:before,
@@ -408,7 +408,7 @@ a.liquid-cta:hover {
 }
 .fj-intro-field {
   --tone: 255 255 255;
-  animation: fj-radiate 1.6s var(--ease-out-fj) both;
+  animation: fj-radiate 1.62s cubic-bezier(0.22, 0.52, 0.35, 1) both;
   mask-image: radial-gradient(
     ellipse 52% 46% at 50% 50%,
     transparent 10%,
@@ -427,7 +427,8 @@ a.liquid-cta:hover {
 }
 .fj-intro-lockup .fj-mark {
   width: 1.54em;
-  animation: fj-align 0.57s 0.39s var(--ease-out-fj) both;
+  overflow: visible;
+  animation: fj-align 0.64s 0.32s cubic-bezier(0.45, 0, 0.18, 1) both;
 }
 .fj-intro-lockup path {
   animation: fj-stripe 0.53s var(--ease-out-fj) both;
@@ -439,7 +440,7 @@ a.liquid-cta:hover {
   animation-delay: 0.2s;
 }
 .fj-intro-lockup > span {
-  animation: fj-wipe 0.57s 0.52s var(--ease-out-fj) both;
+  animation: fj-wipe 0.42s 0.68s var(--ease-out-fj) both;
 }
 @keyframes fj-stripe {
   from {
@@ -461,17 +462,17 @@ a.liquid-cta:hover {
 }
 @keyframes fj-wipe {
   from {
-    clip-path: inset(0 100% 0 0);
-    transform: translateX(-16px);
+    opacity: 0;
+    transform: translateX(-12px);
   }
   to {
-    clip-path: inset(0 -5% 0 0);
+    opacity: 1;
     transform: translateX(0);
   }
 }
 @keyframes fj-lift {
   0%,
-  72% {
+  66% {
     opacity: 1;
   }
   100% {
@@ -495,7 +496,7 @@ a.liquid-cta:hover {
 @keyframes fj-in {
   from {
     opacity: 0;
-    transform: translateY(9px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;

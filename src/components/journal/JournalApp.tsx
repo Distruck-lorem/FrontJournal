@@ -787,6 +787,7 @@ function Workspace({
       {activeTab === "dashboard" ? (
         <Home
           key={data.user.id}
+          covered={tradeModalOpen || newsDrawerOpen || !!review}
           onIntro={onIntro}
           userId={data.user.id}
           accountOptions={scopes.options}

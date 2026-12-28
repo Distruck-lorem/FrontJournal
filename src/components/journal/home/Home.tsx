@@ -55,6 +55,7 @@ import {
 import "./home.css";
 
 interface Props {
+  covered: boolean;
   onIntro: () => void;
   userId: string;
   accountOptions: ScopeControl["accountOptions"];
@@ -217,6 +218,7 @@ function Spark({
 }
 
 export function Home({
+  covered,
   onIntro,
   userId,
   accountOptions,
@@ -284,6 +286,11 @@ export function Home({
   useEffect(() => {
     engine.current?.update(effects, paused, dots);
   }, [effects, paused, dots]);
+  // Keep the live preview running while the animation controls are open.
+  const suspend = covered || (panel !== null && panel !== "settings");
+  useEffect(() => {
+    engine.current?.setCovered(suspend);
+  }, [suspend, item.name, item.image]);
   useEffect(() => {
     if (panel !== null) dialog.current?.showModal();
     else dialog.current?.close();

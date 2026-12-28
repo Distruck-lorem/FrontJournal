@@ -9,6 +9,17 @@ export const defaultEffects = {
   right: "#ffffff",
 };
 export type Effects = typeof defaultEffects;
+
+// Row weights are independent of time and screen size.
+const rows = Array.from({ length: 43 }, (_, j) => {
+  const z = j / 42;
+  return {
+    z,
+    glow: 0.11 + 0.17 * Math.sin(Math.PI * z),
+    weight: 0.2 + 0.85 * Math.sin(Math.PI * z) ** 0.45,
+  };
+});
+
 export function mountMatrix(
   canvas: HTMLCanvasElement,
   name: string,
@@ -22,7 +33,8 @@ export function mountMatrix(
   const hero = new Image(),
     custom = Boolean(image);
   let { speed, brightness, pointerOn, transmission, left, right } = initial;
-  let paused = initialPause,
+  let covered = false,
+    paused = initialPause,
     dotMode = initialDots;
   const reduced = paused || dotMode;
   let w: number,
@@ -37,18 +49,31 @@ export function mountMatrix(
     word: HTMLCanvasElement,
     env: HTMLCanvasElement,
     glints: HTMLCanvasElement;
-  let particles: number[][] = [],
+  let bounds: ReturnType<typeof getBounds>;
+  const rowOffset = new Float32Array(rows.length);
+  let particles: {
+      x: number;
+      y: number;
+      light: number;
+      noise: number;
+      size: number;
+    }[] = [],
     ready = false,
     disposed = false,
-    gradient: CanvasGradient;
+    gradient: string | CanvasGradient;
   function colors() {
+    if (left === right) {
+      gradient = left;
+      return;
+    }
     gradient = ctx.createLinearGradient(0, 0, w, 0);
     gradient.addColorStop(0, left);
     gradient.addColorStop(1, right);
   }
   let elapsed = reduced ? 4 : 0,
     phase = 0,
-    blend = 0,
+    progress = +dotMode,
+    blend = progress,
     last = 0,
     ticket = 0;
   const cursor = { x: 0.5, y: 0.5, a: 0, tx: 0.5, ty: 0.5, ta: 0 };
@@ -85,16 +110,20 @@ export function mountMatrix(
   }
   function setup() {
     if (!ready) return;
-    w = canvas.clientWidth;
-    h = canvas.clientHeight;
-    if (!w || !h) return;
-    dpr = Math.min(2, devicePixelRatio, 3200 / w);
+    const width = canvas.clientWidth,
+      height = canvas.clientHeight;
+    if (!width || !height) return;
+    const scale = Math.min(2, devicePixelRatio, 3200 / width);
+    // ResizeObserver also reports the initial dimensions after setup.
+    if (w === width && h === height && dpr === scale) return;
+    w = width;
+    h = height;
+    dpr = scale;
     canvas.width = w * dpr;
     canvas.height = h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     colors();
-    const bounds = getBounds(hero),
-      ratio = bounds[2] / bounds[3],
+    const ratio = bounds[2] / bounds[3],
       compact = w / h < 1.8;
     cw = Math.min(
       w * (w < 670 ? 0.94 : compact ? 0.86 : 0.765),
@@ -155,13 +184,14 @@ export function mountMatrix(
         const k = (j * s.width + i) * 4;
         if (px[k + 3] < 100) continue;
         const noise = Math.abs(Math.sin(k * 47.47) * 8392.123) % 1;
-        particles.push([
-          (i + 0.5) / s.width,
-          (j + 0.5) / s.height,
-          px[k] / 255,
+        const light = px[k] / 255;
+        particles.push({
+          x: (i + 0.5) / s.width,
+          y: (j + 0.5) / s.height,
+          light: 0.16 + 0.86 * light,
           noise,
-          step,
-        ]);
+          size: step * (0.16 + light * 0.23) * 1.8,
+        });
       }
     word = bitmap(w * dpr, h * dpr);
     const a = word.getContext("2d")!;
@@ -244,61 +274,53 @@ export function mountMatrix(
   }
   function waves() {
     const points = Math.min(235, Math.ceil(w / (w < 670 ? 4.2 : 6.6))),
-      n = 43,
       ox = cursor.x * w,
       oy = cursor.y * h,
-      reach = Math.min(w * 0.33, 235),
+      reachSquared = Math.min(w * 0.33, 235) ** 2,
       freq = phase * 0.64;
     const base = y + ch * 0.54,
       amp = Math.min(ch * 0.47, 200),
       unit = Math.min(1.25, Math.max(0.76, w / 1340));
     ctx.fillStyle = gradient;
+    for (let j = 0; j < rows.length; j++) {
+      const z = rows[j].z;
+      rowOffset[j] = (z - 0.5) * 1.47 + 0.13 * Math.cos(7 * z + freq);
+    }
     for (let i = -2; i <= points + 2; i++) {
       const u = i / points,
         side = Math.abs(2 * u - 1),
-        edge = 0.95 + 0.06 * side;
+        edge = (0.95 + 0.06 * side) * (1 - 0.78 * blend * (1 - side ** 3)),
+        spread = 0.32 + 0.29 * side * side,
+        radiusScale = unit * (0.83 + 0.2 * side);
       const f = u * 8.9 + freq * 0.62,
         shift = Math.sin(u * 10.5 - freq) * 0.18;
-      for (let j = 0; j < n; j++) {
-        const z = j / (n - 1),
+      for (let j = 0; j < rows.length; j++) {
+        const { z, glow, weight } = rows[j],
           warp =
             Math.sin(f - z * 3.6) +
             0.39 * Math.cos(u * 16.8 + z * 4.3 - freq * 0.96);
         let px = w * u + unit * (z - 0.5) * 21 * Math.sin(f + z),
-          py =
-            base +
-            amp *
-              (warp * (0.32 + 0.29 * side * side) +
-                (z - 0.5) * 1.47 +
-                shift +
-                0.13 * Math.cos(7 * z + freq));
-        const dx = px - ox,
-          dy = py - oy,
-          d2 = (dx * dx + dy * dy) / (reach * reach);
+          py = base + amp * (warp * spread + rowOffset[j] + shift);
         let hot = 0;
-        if (d2 < 1 && cursor.a > 0) {
-          hot = (1 - d2) ** 2 * cursor.a;
-          py += hot * Math.sin(12 * Math.sqrt(d2) - phase * 3) * 13;
-          px += dx * hot * 0.2;
+        if (cursor.a > 0.001) {
+          const dx = px - ox,
+            dy = py - oy;
+          const d2 = (dx * dx + dy * dy) / reachSquared;
+          if (d2 < 1) {
+            hot = (1 - d2) ** 2 * cursor.a;
+            py += hot * Math.sin(12 * Math.sqrt(d2) - phase * 3) * 13;
+            px += dx * hot * 0.2;
+          }
         }
         const fade =
             smooth((py - y + ch * 0.15) / (ch * 0.52)) *
             smooth((y + ch - py) / (ch * 0.24)),
           crest = 0.5 + 0.5 * Math.cos(z * 9 - u * 6 + freq * 1.8);
-        const value =
-          (0.11 + 0.76 * crest * crest + 0.17 * Math.sin(3.14 * z)) *
-          edge *
-          fade *
-          (0.2 + 0.85 * Math.sin(z * Math.PI) ** 0.45);
-        const alpha = clamp(
-          (value * (1 - 0.78 * blend * (1 - side ** 3)) + hot * 0.7) *
-            brightness,
-        );
+        const value = (glow + 0.76 * crest * crest) * edge * fade * weight;
+        const alpha = clamp((value + hot * 0.7) * brightness);
         if (alpha < 0.034) continue;
         const radius =
-          unit *
-          (0.56 + z * 0.59 + crest * 0.35 + hot * 0.6) *
-          (0.83 + 0.2 * side);
+          radiusScale * (0.56 + z * 0.59 + crest * 0.35 + hot * 0.6);
         ctx.globalAlpha = alpha;
         if (radius < 1.02)
           ctx.fillRect(
@@ -337,8 +359,9 @@ export function mountMatrix(
     }
     if (alpha < 0.999) {
       ctx.fillStyle = "#fff";
-      for (const [a, b, l, r, s] of particles) {
-        const q = smooth((elapsed - 0.38 * a - 0.25 * r) / 1.14);
+      const settled = elapsed >= 1.77;
+      for (const { x: a, y: b, light, noise: r, size } of particles) {
+        const q = settled ? 1 : smooth((elapsed - 0.38 * a - 0.25 * r) / 1.14);
         const drift = 1 - q;
         const mx =
           a * cw +
@@ -354,11 +377,9 @@ export function mountMatrix(
                 (r - 0.5) * h * 0.37)
             : 0) +
           blend * 1.3 * Math.sin(phase * 2 + a * 15 + b * 4);
-        const power =
-          (0.16 + 0.86 * l) * (0.89 + 0.11 * Math.sin(24 * a + phase * 2));
+        const power = light * (0.89 + 0.11 * Math.sin(24 * a + phase * 2));
         ctx.globalAlpha = clamp(power * (1 - alpha) * (0.12 + 0.88 * q) * 1.35);
-        const size = s * (0.16 + l * 0.23);
-        ctx.fillRect(mx - size * 0.9, my - size * 0.9, size * 1.8, size * 1.8);
+        ctx.fillRect(mx - size / 2, my - size / 2, size, size);
       }
     }
     ctx.restore();
@@ -383,46 +404,55 @@ export function mountMatrix(
   };
   function frame(now: number) {
     ticket = 0;
-    if (!ready || paused || document.hidden) return;
-    const delta = Math.min((now - last) / 1000, 0.4);
-    if (delta >= 0.022) {
-      last = now;
-      elapsed += delta;
-      phase += delta * speed;
-      blend +=
-        Math.sign(+dotMode - blend) *
-        Math.min(delta * 1.7, Math.abs(+dotMode - blend));
-      for (const k of ["x", "y", "a"] as const)
-        cursor[k] +=
-          (cursor[("t" + k) as "tx" | "ty" | "ta"] - cursor[k]) *
-          (1 - Math.exp(-delta * 8));
-      draw();
-    }
+    if (!ready || paused || covered || document.hidden) return;
+    // Follow the display cadence. Limit the jump after a long main-thread task.
+    const delta = Math.max(0, Math.min((now - last) / 1000, 0.05));
+    last = now;
+    elapsed += delta;
+    phase += delta * speed;
+    progress = clamp(progress + (dotMode ? 1 : -1) * delta * 1.7);
+    blend = smooth(progress);
+    const follow = 1 - Math.exp(-delta * 10);
+    cursor.x += (cursor.tx - cursor.x) * follow;
+    cursor.y += (cursor.ty - cursor.y) * follow;
+    cursor.a += (cursor.ta - cursor.a) * follow;
+    draw();
     ticket = requestAnimationFrame(frame);
   }
   function start() {
-    if (!ticket && !paused && ready && !document.hidden) {
+    if (!ticket && !paused && !covered && ready && !document.hidden) {
       last = performance.now();
       ticket = requestAnimationFrame(frame);
     }
   }
 
-  function visibility() {
-    if (document.hidden) {
+  function syncPlayback() {
+    if (document.hidden || paused || covered) {
       cancelAnimationFrame(ticket);
       ticket = 0;
+      resetPointer();
     } else start();
   }
-  document.addEventListener("visibilitychange", visibility);
-  const observer = new ResizeObserver(setup);
+  document.addEventListener("visibilitychange", syncPlayback);
+  // Stretch the existing frame during continuous resize, then rebuild once.
+  let resizeTimer: number | undefined;
+  const observer = new ResizeObserver(() => {
+    window.clearTimeout(resizeTimer);
+    const width = canvas.clientWidth,
+      height = canvas.clientHeight;
+    if (w === width && h === height) return;
+    // Recompose immediately when focus mode or orientation changes.
+    if (!w || !h || Math.abs(width / w - height / h) > 0.25) setup();
+    else resizeTimer = window.setTimeout(setup, 90);
+  });
   hero.src = image || "/obsidian/gt3.png";
-  blend = +dotMode;
   Promise.all([
     hero.decode(),
     document.fonts.load("810 140px FJWide").catch(() => []),
   ])
     .then(() => {
       if (disposed) return;
+      bounds = getBounds(hero);
       ready = true;
       setup();
       observer.observe(canvas);
@@ -433,27 +463,28 @@ export function mountMatrix(
     });
   return {
     update(next: Effects, stop: boolean, dots: boolean) {
+      const recolor = left !== next.left || right !== next.right;
       ({ speed, brightness, pointerOn, transmission, left, right } = next);
-      if (!pointerOn) {
-        resetPointer();
-        cursor.a = 0;
-      }
-      if (dotMode !== dots) {
-        elapsed = Math.max(3.4, elapsed);
-        dotMode = dots;
-      }
+      if (!pointerOn) resetPointer();
+      if (stop && dotMode !== dots) elapsed = Math.max(3, elapsed);
+      dotMode = dots;
       paused = stop;
-      if (paused) blend = +dotMode;
-      if (ready) {
-        colors();
-        draw();
-        start();
+      if (paused) {
+        progress = blend = +dotMode;
+        if (!pointerOn) cursor.a = 0;
       }
+      if (ready && photo && recolor) colors();
+      if (paused) draw();
+      syncPlayback();
+    },
+    setCovered(value: boolean) {
+      covered = value;
+      syncPlayback();
     },
     replay() {
       elapsed = 0;
       paused = false;
-      blend = 0;
+      progress = blend = 0;
       dotMode = false;
       start();
     },
@@ -461,8 +492,9 @@ export function mountMatrix(
       disposed = true;
       ready = false;
       observer.disconnect();
+      window.clearTimeout(resizeTimer);
       cancelAnimationFrame(ticket);
-      document.removeEventListener("visibilitychange", visibility);
+      document.removeEventListener("visibilitychange", syncPlayback);
       canvas.onpointerdown =
         canvas.onpointermove =
         canvas.onpointerleave =
