@@ -1201,6 +1201,7 @@ function Workspace({
 
             {activeTab === "analytics" && (
               <DashboardTab
+                hasManualNet={visibleTrades.some(t => t.entryPrice === null)}
                 summary={summary}
                 activeAccount={activeAccount}
                 rulesEval={rulesEval}

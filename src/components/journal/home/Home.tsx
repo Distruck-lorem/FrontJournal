@@ -524,7 +524,7 @@ export function Home({
                 <span className="link">
                   <ArrowUpRight />
                 </span>
-                <span className={"value" + (v.length > 11 ? " long" : "")}>
+                <span className={"value" + (v.length > 11 ? " long" : "") + (i === 0 && !masked ? " fj-net-amount" : "")}>
                   {masked ? (
                     "••••"
                   ) : i === 0 ? (

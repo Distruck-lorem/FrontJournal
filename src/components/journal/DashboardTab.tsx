@@ -42,6 +42,7 @@ import { useTheme } from "@/components/ThemeProvider";
 import { formatR, formatUsd } from "./formatters";
 
 interface DashboardTabProps {
+  hasManualNet: boolean;
   summary: AnalyticsSummary;
   activeAccount: JournalAccount | null;
   rulesEval: AccountRulesEvaluation | null;
@@ -58,6 +59,7 @@ interface DashboardTabProps {
 }
 
 export function DashboardTab({
+  hasManualNet,
   summary,
   activeAccount,
   rulesEval,
@@ -179,11 +181,13 @@ export function DashboardTab({
               color: summary.netPnl >= 0 ? "var(--pnl-pos)" : "var(--pnl-neg)",
             }}
           >
-            {formatUsd(summary.netPnl, true)}
+            <span className="fj-net-amount">{formatUsd(summary.netPnl, true)}</span>
           </div>
           <div className="mt-3 pt-3 border-t border-[var(--glass-border-subtle)] text-xs text-[var(--ink-secondary)] flex items-center justify-between font-mono tabular-nums">
-            <span>Gross {formatUsd(summary.grossPnl, true)}</span>
-            <span>Fee {formatUsd(summary.totalCommissions)}</span>
+            {hasManualNet ? <span>Termasuk P&L manual · Rincian fee tidak lengkap</span> : <>
+              <span>Gross {formatUsd(summary.grossPnl, true)}</span>
+              <span>Fee {formatUsd(summary.totalCommissions)}</span>
+            </>}
           </div>
         </div>
 

@@ -74,6 +74,9 @@
   --option-bg: #161616;
   --option-ink: #fff;
   --cta-solid-bg: #f5f5f5;
+  --fj-action: linear-gradient(112deg, #f7faff 4%, #d9eaff 55%, #9fcaff);
+  --fj-action-hover: linear-gradient(112deg, #fff, #b4d8ff 64%, #88baff);
+  --fj-amount: linear-gradient(105deg, #fff 12%, #c9e3ff 62%, #83b9ff);
   --cta-solid-hover: #dbdbdb;
   --cta-solid-ink: #080808;
   --input-bg: #080808;
@@ -103,6 +106,9 @@
   --option-bg: #fff;
   --option-ink: #111;
   --cta-solid-bg: #111;
+  --fj-action: linear-gradient(112deg, #101521, #17386d 68%, #204c93);
+  --fj-action-hover: linear-gradient(112deg, #162645, #225dab);
+  --fj-amount: linear-gradient(105deg, #101521 12%, #1d54a4);
   --cta-solid-hover: #333;
   --cta-solid-ink: #fff;
   --input-bg: #f7f7f7;
@@ -222,6 +228,7 @@ input[type="number"]::-webkit-outer-spin-button {
     translate 0.35s var(--ease-out-fj);
 }
 .liquid-glass-deep {
+  --fj-amount: linear-gradient(105deg, #fff 12%, #c9e3ff 62%, #83b9ff);
   --color-neutral-50: #fafafa;
   --color-neutral-100: #f5f5f5;
   --color-neutral-200: #e5e5e5;
@@ -308,14 +315,23 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 .liquid-cta {
   color: var(--cta-solid-ink);
-  background: var(--cta-solid-bg);
+  background: var(--fj-action);
   font-weight: 600;
   box-shadow: 0 2px 8px #0002;
 }
 .liquid-cta:enabled:hover,
 a.liquid-cta:hover {
-  background: var(--cta-solid-hover);
+  background: var(--fj-action-hover);
   box-shadow: 0 0 16px rgb(var(--tone) / 0.11);
+}
+@supports (background-clip: text) {
+  @media (forced-colors: none) {
+    .fj-net-amount {
+      background-image: var(--fj-amount);
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+  }
 }
 .liquid-modal,
 .liquid-dropdown-menu {

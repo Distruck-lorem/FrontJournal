@@ -8,6 +8,7 @@
   box-sizing: border-box;
 }
 .fj-obsidian {
+  --fj-amount: linear-gradient(105deg, #fff 10%, #cde5ff 55%, #82b9ff);
   margin: 0;
   background: #030303;
   color: #f7f7f7;
@@ -148,7 +149,7 @@
   position: absolute;
   bottom: -1px;
   height: 2px;
-  background: #f4f4f4;
+  background: linear-gradient(90deg, #fff, #8bbfff);
   box-shadow: 0 -3px 12px #ffffff45;
   inset-inline: 0;
 }
@@ -483,11 +484,11 @@
   width: 43px;
 }
 .fj-obsidian .playback .round:first-child {
-  background: #f1f1f1;
+  background: linear-gradient(135deg, #fff 14%, #a5cfff);
   color: #000;
 }
 .fj-obsidian .playback .round:first-child:hover {
-  background: #cfcfcf;
+  background: #c6e1ff;
 }
 .fj-obsidian .playback button {
   position: relative;

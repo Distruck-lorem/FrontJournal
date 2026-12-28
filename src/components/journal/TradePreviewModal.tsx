@@ -66,14 +66,14 @@ export function TradePreviewModal({
 
   const spec = getInstrumentSpec(trade.symbol);
   const slPts =
-    trade.stopLoss != null
+    trade.stopLoss != null && trade.entryPrice != null
       ? round4(Math.abs(trade.entryPrice - trade.stopLoss))
       : null;
   const slTicks =
     slPts != null && spec.tickSize > 0 ? round2(slPts / spec.tickSize) : null;
 
   const tpPts =
-    trade.takeProfit != null
+    trade.takeProfit != null && trade.entryPrice != null
       ? round4(Math.abs(trade.takeProfit - trade.entryPrice))
       : null;
   const tpTicks =
@@ -212,6 +212,11 @@ export function TradePreviewModal({
             )}
 
             {/* Execution & Levels Grid */}
+            {trade.entryPrice === null ? (
+              <p className="liquid-glass-subtle p-4 text-sm">
+                Multi Trade · P&L bersih dicatat langsung. Harga, poin, dan rincian komisi tidak tersedia.
+              </p>
+            ) : <>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="liquid-glass-subtle p-3.5">
                 <div className="text-[11px] text-[var(--ink-muted)]">
@@ -314,6 +319,7 @@ export function TradePreviewModal({
               </div>
             </div>
 
+            </>}
             {/* Playbook, Discipline & Tags */}
             <div className="liquid-glass-subtle p-5 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">

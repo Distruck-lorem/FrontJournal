@@ -43,6 +43,15 @@ interface TradesTabProps extends ScopeControl {
 
 type TradesViewMode = "BOOK" | "TABLE";
 
+function prices(trade: JournalTrade) {
+  if (trade.entryPrice === null) return "P&L manual";
+  return <>{trade.entryPrice.toFixed(2)} →{" "}
+    <strong className="text-[var(--ink-primary)]">
+      {trade.exitPrice?.toFixed(2) ?? "OPEN"}
+    </strong>
+  </>;
+}
+
 const VIEW_MODE_STORAGE_KEY = "fj-trades-view";
 
 const nyDateKeyFormatter = new Intl.DateTimeFormat("en-CA", {
@@ -628,10 +637,7 @@ export function TradesTab({
                                       Entry → Exit
                                     </div>
                                     <div className="font-semibold text-[var(--ink-primary)] mt-0.5 truncate">
-                                      {t.entryPrice.toFixed(2)} →{" "}
-                                      {t.exitPrice != null
-                                        ? t.exitPrice.toFixed(2)
-                                        : "OPEN"}
+                                      {prices(t)}
                                     </div>
                                   </div>
 
@@ -663,7 +669,7 @@ export function TradesTab({
                                               : "var(--pnl-neg)",
                                         }}
                                       >
-                                        {formatPoints(t.pointsCaptured)}
+                                        {t.entryPrice === null ? "—" : formatPoints(t.pointsCaptured)}
                                       </span>{" "}
                                       <span className="text-[var(--accent-cobalt)]">
                                         ({formatR(t.rMultiple)})
@@ -679,7 +685,7 @@ export function TradesTab({
                                       {t.initialRiskUsd != null
                                         ? formatUsd(t.initialRiskUsd)
                                         : "—"}{" "}
-                                      / -{formatUsd(t.commissions)}
+                                      / {t.entryPrice === null ? "—" : "-" + formatUsd(t.commissions)}
                                     </div>
                                   </div>
                                 </div>
@@ -945,7 +951,7 @@ export function TradesTab({
                               : "var(--pnl-neg)",
                         }}
                       >
-                        {formatPoints(t.pointsCaptured)}
+                        {t.entryPrice === null ? "—" : formatPoints(t.pointsCaptured)}
                       </span>{" "}
                       •{" "}
                       <span className="text-[var(--accent-cobalt)]">
@@ -957,10 +963,7 @@ export function TradesTab({
                   {/* Price levels + News badge */}
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[var(--ink-muted)]">
                     <span>
-                      {t.entryPrice.toFixed(2)} →{" "}
-                      <strong className="text-[var(--ink-primary)]">
-                        {t.exitPrice != null ? t.exitPrice.toFixed(2) : "OPEN"}
-                      </strong>
+                      {prices(t)}
                     </span>
                     {tradeNewsMatches[t.id] && (
                       <span
@@ -1106,12 +1109,7 @@ export function TradesTab({
                         </td>
 
                         <td className="py-4 px-4 font-mono tabular-nums text-[var(--ink-secondary)] whitespace-nowrap">
-                          {t.entryPrice.toFixed(2)} →{" "}
-                          <span className="text-[var(--ink-primary)] font-semibold">
-                            {t.exitPrice != null
-                              ? t.exitPrice.toFixed(2)
-                              : "OPEN"}
-                          </span>
+                          {prices(t)}
                         </td>
 
                         <td
@@ -1123,7 +1121,7 @@ export function TradesTab({
                                 : "var(--pnl-neg)",
                           }}
                         >
-                          {formatPoints(t.pointsCaptured)}
+                          {t.entryPrice === null ? "—" : formatPoints(t.pointsCaptured)}
                         </td>
 
                         <td className="py-4 px-4 font-mono tabular-nums font-bold text-[var(--accent-cobalt)] whitespace-nowrap">

@@ -6,10 +6,10 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Trade = typeof trades.$inferSelect;
 
 // A failed tag assignment must not leave a partial trade or erase old tag links.
-export function saveTaggedTrade(
+export function saveTaggedTrade<T extends Trade | Trade[]>(
   userId: string,
   selection: unknown,
-  write: (tx: Transaction) => Promise<Trade>,
+  write: (tx: Transaction) => Promise<T>,
   editing = false,
 ) {
   return db.transaction(async (tx) => {
@@ -27,13 +27,18 @@ export function saveTaggedTrade(
           .values(plan.missing.map((t) => ({ ...t, userId })))
           .returning({ id: tags.id })
       : [];
-    if (editing)
+    if (editing && !Array.isArray(trade))
       await tx.delete(tradeTags).where(eq(tradeTags.tradeId, trade.id));
     const tagIds = plan.existing.concat(added.map((t) => t.id));
+    const records = Array.isArray(trade) ? trade : [trade];
     if (tagIds.length)
       await tx
         .insert(tradeTags)
-        .values(tagIds.map((tagId) => ({ tradeId: trade.id, tagId })));
+        .values(
+          records.flatMap(({ id }) =>
+            tagIds.map((tagId) => ({ tradeId: id, tagId })),
+          ),
+        );
     return trade;
   });
 }

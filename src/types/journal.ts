@@ -62,7 +62,7 @@ export interface JournalTrade {
   exitTime: string | null;
   nySession: string;
   contracts: number;
-  entryPrice: number;
+  entryPrice: number | null;
   exitPrice: number | null;
   stopLoss: number | null;
   takeProfit: number | null;

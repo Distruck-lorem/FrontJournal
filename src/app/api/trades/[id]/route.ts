@@ -1,4 +1,5 @@
 import { saveTaggedTrade } from "@/lib/save-tagged-trade";
+import { centsSchema, isNetRecord, netFields } from "@/lib/net-trade-record";
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import {
@@ -98,6 +99,14 @@ export async function PATCH(
       ? new Date(body.exitTime)
       : existing.exitTime;
 
+  const manual = isNetRecord(existing.externalHash);
+  const cents = centsSchema.safeParse(
+    body.netCents === undefined ? Math.round(Number(existing.netPnl) * 100) : body.netCents
+  );
+  if (manual && (!cents.success || !Number.isFinite(entryTime.getTime()) ||
+    !Number.isFinite(contracts) || contracts <= 0 || contracts >= 1e8)) {
+    return NextResponse.json({ error: "P&L, kontrak atau waktu tidak valid." }, { status: 400 });
+  }
   const calc = calculateTradeMetrics({
     symbol: String(body.symbol ?? existing.symbol),
     direction,
@@ -137,6 +146,7 @@ export async function PATCH(
         initialRiskUsd:
           calc.initialRiskUsd != null ? String(calc.initialRiskUsd) : null,
         rMultiple: calc.rMultiple != null ? String(calc.rMultiple) : null,
+        ...(manual && cents.success ? netFields(cents.data) : {}),
         setupGrade: body.setupGrade ?? existing.setupGrade,
         checkedRules: Array.isArray(body.checkedRules)
           ? body.checkedRules

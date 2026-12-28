@@ -13,6 +13,7 @@ import { requireUser } from "@/lib/auth/server";
 import { ensureUserWorkspaceSeeded } from "@/lib/seed-defaults";
 import { getScreenshotPresignedUrl } from "@/lib/storage";
 import { normalizeAccountRules } from "@/lib/account-rules";
+import { isNetRecord } from "@/lib/net-trade-record";
 
 export async function GET(request: Request) {
   const user = await requireUser();
@@ -54,7 +55,7 @@ export async function GET(request: Request) {
     .select()
     .from(trades)
     .where(tradeWhere)
-    .orderBy(desc(trades.entryTime));
+    .orderBy(desc(trades.entryTime), trades.createdAt, trades.externalHash);
 
   const tradeIds = userTrades.map((t) => t.id);
 
@@ -101,7 +102,7 @@ export async function GET(request: Request) {
   const enrichedTrades = userTrades.map((t) => ({
     ...t,
     contracts: Number(t.contracts),
-    entryPrice: Number(t.entryPrice),
+    entryPrice: isNetRecord(t.externalHash) ? null : Number(t.entryPrice),
     exitPrice: t.exitPrice != null ? Number(t.exitPrice) : null,
     stopLoss: t.stopLoss != null ? Number(t.stopLoss) : null,
     takeProfit: t.takeProfit != null ? Number(t.takeProfit) : null,

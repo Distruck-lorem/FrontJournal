@@ -1060,7 +1060,7 @@ export function CalendarTab({
                   <div className="flex items-center justify-between text-xs text-[var(--ink-secondary)] mt-2 font-mono tabular-nums">
                     <span>{formatNyTime(t.entryTime)} ET</span>
                     <span>
-                      {formatPoints(t.pointsCaptured)} • {formatR(t.rMultiple)}
+                      {t.entryPrice === null ? "P&L manual" : <>{formatPoints(t.pointsCaptured)} • {formatR(t.rMultiple)}</>}
                     </span>
                   </div>
                   {accountMeta.get(t.accountId) && (

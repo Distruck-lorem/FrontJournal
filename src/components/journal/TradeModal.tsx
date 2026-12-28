@@ -1,7 +1,13 @@
 "use client";
 
 import { TradeTagPicker } from "./TradeTagPicker";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { MultiTrade, TradeMode } from "./MultiTrade";
+import {
+  resultTime,
+  summarizeResults,
+  type ResultRow,
+} from "@/lib/multi-trade";
 import {
   CheckCircle2,
   CheckSquare,
@@ -80,6 +86,19 @@ function TradeForm({
 
   // Start a fresh form before the opening animation, with no stale values from the previous trade.
   const seed = editingTrade ?? draftPrefill;
+  const netEdit = editingTrade !== null && editingTrade.entryPrice === null;
+  const [multi, setMulti] = useState(netEdit);
+  const [rows, setRows] = useState<ResultRow[]>(() =>
+    netEdit
+      ? [{ amount: String(editingTrade.netPnl), time: "" }]
+      : [
+          { amount: "", time: "" },
+          { amount: "", time: "" },
+        ],
+  );
+  const summary = summarizeResults(rows);
+  const requestId = useRef<string | null>(null);
+  const createdAccounts = useRef(new Map<string, string>());
   const target = accounts.find((a) => a.id === defaultAccId);
   const [accountId, setAccountId] = useState(
     editingTrade?.accountId ?? defaultAccId,
@@ -138,6 +157,10 @@ function TradeForm({
   >([]);
   const [uploadStage, setUploadStage] = useState("ENTRY");
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<{
+    accountId: string;
+    pending: { tradeId: string; file: File; stage: string }[];
+  } | null>(null);
   const [uploadingScreen, setUploadingScreen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -399,6 +422,7 @@ function TradeForm({
   }
 
   function handleModalPaste(e: React.ClipboardEvent) {
+    if (saving || saved) return;
     const items = e.clipboardData?.items;
     if (!items) return;
     const imageFiles: File[] = [];
@@ -434,11 +458,45 @@ function TradeForm({
     );
   }
 
+  // Once committed, retry just the remaining uploads, never the trade insert.
+  async function finishSave(batch: NonNullable<typeof saved>) {
+    const pending = batch.pending.slice();
+    try {
+      while (pending.length > 0) {
+        const next = pending[0];
+        await uploadSingleFileToTrade(next.tradeId, next.file, next.stage);
+        pending.shift();
+      }
+      await onSaved(batch.accountId);
+      onClose();
+    } catch {
+      setSaved({ ...batch, pending });
+      setError(
+        pending.length
+          ? "Trade sudah tersimpan. " +
+              pending.length +
+              " lampiran belum terunggah."
+          : "Trade sudah tersimpan. Coba muat ulang jurnal.",
+      );
+      if (pending.length) await onSaved(batch.accountId);
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (saving) return;
     setError(null);
+    if (saved) {
+      setSaving(true);
+      try {
+        await finishSave(saved);
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
 
-    if (Number.isNaN(parsedEntryNum) || parsedEntryNum <= 0) {
+    if (!multi && (Number.isNaN(parsedEntryNum) || parsedEntryNum <= 0)) {
       setError("Harga Entry wajib diisi dengan angka valid.");
       return;
     }
@@ -448,17 +506,36 @@ function TradeForm({
       );
       return;
     }
-    if (exitTimeText.trim() && !parsedExitDate) {
+    if (!multi && exitTimeText.trim() && !parsedExitDate) {
       setError(
         "Format Waktu Exit tidak valid. Contoh: 21:55 atau 10/12/2026 21:55",
       );
       return;
     }
 
+    const results = rows.map((row, i) => ({
+      cents: summary.cents[i],
+      entryTime: resultTime(row.time, parsedEntryDate, "ET")?.toISOString(),
+    }));
+    if (multi) {
+      const bad = results.findIndex((r) => r.cents == null || !r.entryTime);
+      if (bad !== -1) {
+        setError(
+          "Periksa trade " +
+            (bad + 1) +
+            ". Isi P&L bersih dan gunakan format jam HH:mm atau kosongkan jam.",
+        );
+        return;
+      }
+      if (!/^\d{1,8}(\.\d{1,2})?$/.test(contracts) || Number(contracts) <= 0) {
+        setError("Jumlah kontrak per trade harus lebih dari nol.");
+        return;
+      }
+    }
     setSaving(true);
 
     try {
-      let resolvedAccountId = accountId;
+      let resolvedAccountId = createdAccounts.current.get(accountId) ?? accountId;
       if (
         resolvedAccountId === AUTO_PAPER_DEMO_ID ||
         resolvedAccountId === AUTO_HINDSIGHT_ID
@@ -484,22 +561,16 @@ function TradeForm({
           );
         }
         resolvedAccountId = accJson.account.id;
+        createdAccounts.current.set(accountId, resolvedAccountId);
       }
 
       const cleanExit = sanitizePriceInput(exitPrice);
       const cleanComm = sanitizePriceInput(commissions);
-      const payload = {
+      const shared = {
         accountId: resolvedAccountId,
         symbol,
         direction,
         contracts: Number(sanitizePriceInput(contracts)) || 1,
-        entryPrice: parsedEntryNum,
-        exitPrice: cleanExit !== "" ? Number(cleanExit) : null,
-        stopLoss: resolvedSl.price,
-        takeProfit: resolvedTp.price,
-        commissions: cleanComm !== "" ? Number(cleanComm) : null,
-        entryTime: parsedEntryDate.toISOString(),
-        exitTime: parsedExitDate ? parsedExitDate.toISOString() : null,
         playbookId: playbookId || null,
         checkedRules,
         setupGrade,
@@ -508,10 +579,34 @@ function TradeForm({
         tagIds: selectedTagIds,
         notes,
       };
+      const payload = multi
+        ? netEdit
+          ? {
+              ...shared,
+              entryTime: parsedEntryDate.toISOString(),
+              netCents: results[0].cents,
+            }
+          : {
+              ...shared,
+              requestId: (requestId.current ??= crypto.randomUUID()),
+              results,
+            }
+        : {
+            ...shared,
+            entryPrice: parsedEntryNum,
+            exitPrice: cleanExit !== "" ? Number(cleanExit) : null,
+            stopLoss: resolvedSl.price,
+            takeProfit: resolvedTp.price,
+            commissions: cleanComm !== "" ? Number(cleanComm) : null,
+            entryTime: parsedEntryDate.toISOString(),
+            exitTime: parsedExitDate ? parsedExitDate.toISOString() : null,
+          };
 
       const url = editingTrade
         ? `/api/trades/${editingTrade.id}`
-        : "/api/trades";
+        : multi
+          ? "/api/trades/multi"
+          : "/api/trades";
       const method = editingTrade ? "PATCH" : "POST";
 
       const res = await fetch(url, {
@@ -525,18 +620,17 @@ function TradeForm({
         throw new Error(data.error || "Gagal menyimpan transaksi");
       }
 
-      const savedTradeId: string = editingTrade
-        ? editingTrade.id
-        : data.trade.id;
-
-      if (queuedFiles.length > 0) {
-        for (const q of queuedFiles) {
-          await uploadSingleFileToTrade(savedTradeId, q.file, q.stage);
-        }
-      }
-
-      await onSaved(resolvedAccountId);
-      onClose();
+      const tradeIds: string[] = editingTrade
+        ? [editingTrade.id]
+        : multi
+          ? data.tradeIds
+          : [data.trade.id];
+      await finishSave({
+        accountId: resolvedAccountId,
+        pending: tradeIds.flatMap((tradeId) =>
+          queuedFiles.map((q) => ({ ...q, tradeId })),
+        ),
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Terjadi kesalahan");
     } finally {
@@ -565,22 +659,36 @@ function TradeForm({
             <h2 className="text-lg font-bold tracking-[-0.02em] text-white">
               {editingTrade
                 ? `Edit Transaksi ${editingTrade.symbol}`
-                : "Catat Transaksi Futures Baru"}
+                : multi
+                  ? "Catat Multi Trade"
+                  : "Catat Transaksi Futures Baru"}
             </h2>
             <p className="text-xs text-white/75 mt-0.5">
-              Paste harga berformat (mis.{" "}
-              <span className="font-mono text-teal-200">26,724.25</span>)
-              otomatis dibersihkan, atau tekan{" "}
-              <kbd className="px-1.5 py-0.5 rounded-md bg-white/15 border border-white/25 text-white font-mono">
-                Ctrl+V
-              </kbd>{" "}
-              untuk menempel screenshot chart.
+              {multi ? (
+                netEdit ? (
+                  "Perubahan hanya berlaku untuk trade ini."
+                ) : (
+                  "Satu setup untuk beberapa trade. Alasan entry, playbook, tag dan screenshot dipakai bersama."
+                )
+              ) : (
+                <>
+                  Paste harga berformat (mis.{" "}
+                  <span className="font-mono text-teal-200">26,724.25</span>)
+                  otomatis dibersihkan, atau tekan{" "}
+                  <kbd className="px-1.5 py-0.5 rounded-md bg-white/15 border border-white/25 text-white font-mono">
+                    Ctrl+V
+                  </kbd>{" "}
+                  untuk menempel screenshot chart.
+                </>
+              )}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="h-9 w-9 rounded-full bg-white/15 border border-white/25 text-white hover:bg-white/25 inline-flex items-center justify-center cursor-pointer transition"
+            disabled={saving}
+            aria-label="Tutup formulir"
+            className="shrink-0 h-9 w-9 rounded-full bg-white/15 border border-white/25 text-white hover:bg-white/25 inline-flex items-center justify-center cursor-pointer transition"
           >
             <X className="h-4 w-4" />
           </button>
@@ -590,156 +698,173 @@ function TradeForm({
           onSubmit={handleSubmit}
           className="flex-1 overflow-y-auto flex flex-col"
         >
-          <div className="p-6 sm:p-7 space-y-6 flex-1">
-            {error && (
-              <div
-                className="p-3.5 rounded-2xl border text-xs font-semibold"
-                style={{
-                  background: "var(--pnl-neg-bg)",
-                  borderColor: "var(--pnl-neg-border)",
-                  color: "var(--pnl-neg)",
+          <fieldset
+            disabled={saving || !!saved}
+            className="min-w-0 px-4 py-5 sm:p-7 space-y-5 grow shrink-0"
+          >
+            {!editingTrade && (
+              <TradeMode
+                multi={multi}
+                change={(next) => {
+                  setMulti(next);
+                  setError(null);
                 }}
-              >
-                {error}
-              </div>
+              />
             )}
 
-            {/* Quick Paste Execution Row Slot */}
-            <div className="liquid-glass-subtle p-4 space-y-2.5 border-teal-400/25!">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-bold text-[var(--ink-primary)] inline-flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                  Quick Paste Baris Trade Broker
-                </label>
-                <div className="inline-flex items-center gap-1.5 text-[10px]">
-                  <span className="text-[var(--ink-muted)]">Jam di Paste:</span>
-                  <div className="inline-flex rounded-full liquid-pill p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPasteTzMode("LOCAL");
-                        if (quickPasteText.trim()) {
-                          applyQuickPaste(quickPasteText, "LOCAL");
+            {!multi && (
+              <>
+                {/* Quick Paste Execution Row Slot */}
+                <div className="liquid-glass-subtle p-4 space-y-2.5 border-teal-400/25!">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-[var(--ink-primary)] inline-flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                      Quick Paste Baris Trade Broker
+                    </label>
+                    <div className="inline-flex items-center gap-1.5 text-[10px]">
+                      <span className="text-[var(--ink-muted)]">
+                        Jam di Paste:
+                      </span>
+                      <div className="inline-flex rounded-full liquid-pill p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPasteTzMode("LOCAL");
+                            if (quickPasteText.trim()) {
+                              applyQuickPaste(quickPasteText, "LOCAL");
+                            }
+                          }}
+                          className={`px-2.5 py-0.5 rounded-full font-semibold transition cursor-pointer ${
+                            pasteTzMode === "LOCAL"
+                              ? "bg-white text-slate-950 shadow-sm"
+                              : "text-[var(--ink-secondary)]"
+                          }`}
+                        >
+                          Lokal (WIB)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPasteTzMode("ET");
+                            if (quickPasteText.trim()) {
+                              applyQuickPaste(quickPasteText, "ET");
+                            }
+                          }}
+                          className={`px-2.5 py-0.5 rounded-full font-semibold transition cursor-pointer ${
+                            pasteTzMode === "ET"
+                              ? "bg-white text-slate-950 shadow-sm"
+                              : "text-[var(--ink-secondary)]"
+                          }`}
+                        >
+                          ET (New York)
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={quickPasteText}
+                      onPaste={(e) => {
+                        const text = e.clipboardData.getData("text");
+                        if (text) {
+                          e.preventDefault();
+                          applyQuickPaste(text);
                         }
                       }}
-                      className={`px-2.5 py-0.5 rounded-full font-semibold transition cursor-pointer ${
-                        pasteTzMode === "LOCAL"
-                          ? "bg-white text-slate-950 shadow-sm"
-                          : "text-[var(--ink-secondary)]"
-                      }`}
-                    >
-                      Lokal (WIB)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPasteTzMode("ET");
-                        if (quickPasteText.trim()) {
-                          applyQuickPaste(quickPasteText, "ET");
-                        }
+                      onChange={(e) => applyQuickPaste(e.target.value)}
+                      placeholder="Tempel langsung baris riwayat dari broker..."
+                      className="liquid-input flex-1 px-3.5 py-2 rounded-full text-xs font-mono placeholder:text-[var(--ink-muted)]"
+                    />
+                    {quickPasteText && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickPasteText("");
+                          setQuickPasteStatus(null);
+                        }}
+                        className="liquid-pill px-3 py-2 rounded-full text-[11px] font-semibold cursor-pointer"
+                      >
+                        Bersihkan
+                      </button>
+                    )}
+                  </div>
+                  {quickPasteStatus && (
+                    <div
+                      className="text-[11px] font-mono flex items-center gap-1.5"
+                      style={{
+                        color: quickPasteStatus.ok
+                          ? "var(--pnl-pos)"
+                          : "var(--warn-text)",
                       }}
-                      className={`px-2.5 py-0.5 rounded-full font-semibold transition cursor-pointer ${
-                        pasteTzMode === "ET"
-                          ? "bg-white text-slate-950 shadow-sm"
-                          : "text-[var(--ink-secondary)]"
+                    >
+                      {quickPasteStatus.ok && (
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span>{quickPasteStatus.message}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Live Calculation Strip */}
+                <div className="liquid-glass-deep p-4 rounded-2xl! grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  <div>
+                    <div className="text-[11px] text-white/70">
+                      Estimasi Net PnL
+                    </div>
+                    <div
+                      className={`text-lg font-bold font-mono tabular-nums mt-0.5 ${
+                        !liveCalc
+                          ? "text-white/50"
+                          : liveCalc.netPnl >= 0
+                            ? "text-emerald-300"
+                            : "text-rose-300"
                       }`}
                     >
-                      ET (New York)
-                    </button>
+                      <span className="fj-net-amount">
+                        {liveCalc ? formatUsd(liveCalc.netPnl, true) : "—"}
+                      </span>
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-white/70">
+                      Points / Ticks
+                    </div>
+                    <div className="text-sm font-mono tabular-nums font-semibold text-white mt-1">
+                      {liveCalc
+                        ? `${formatPoints(liveCalc.pointsCaptured)} (${liveCalc.ticksCaptured} tks)`
+                        : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-white/70">
+                      Risiko Awal ($)
+                    </div>
+                    <div className="text-sm font-mono tabular-nums font-semibold text-amber-200 mt-1">
+                      {liveCalc?.initialRiskUsd != null
+                        ? formatUsd(liveCalc.initialRiskUsd)
+                        : "Isi Stop Loss"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-white/70">
+                      Realized R-Multiple
+                    </div>
+                    <div className="text-sm font-mono tabular-nums font-semibold text-teal-200 mt-1">
+                      {liveCalc ? formatR(liveCalc.rMultiple) : "—"}
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={quickPasteText}
-                  onPaste={(e) => {
-                    const text = e.clipboardData.getData("text");
-                    if (text) {
-                      e.preventDefault();
-                      applyQuickPaste(text);
-                    }
-                  }}
-                  onChange={(e) => applyQuickPaste(e.target.value)}
-                  placeholder="Tempel langsung baris riwayat dari broker..."
-                  className="liquid-input flex-1 px-3.5 py-2 rounded-full text-xs font-mono placeholder:text-[var(--ink-muted)]"
-                />
-                {quickPasteText && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuickPasteText("");
-                      setQuickPasteStatus(null);
-                    }}
-                    className="liquid-pill px-3 py-2 rounded-full text-[11px] font-semibold cursor-pointer"
-                  >
-                    Bersihkan
-                  </button>
-                )}
-              </div>
-              {quickPasteStatus && (
-                <div
-                  className="text-[11px] font-mono flex items-center gap-1.5"
-                  style={{
-                    color: quickPasteStatus.ok
-                      ? "var(--pnl-pos)"
-                      : "var(--warn-text)",
-                  }}
-                >
-                  {quickPasteStatus.ok && (
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                  )}
-                  <span>{quickPasteStatus.message}</span>
-                </div>
-              )}
-            </div>
-
-            {/* Live Calculation Strip */}
-            <div className="liquid-glass-deep p-4 rounded-2xl! grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <div>
-                <div className="text-[11px] text-white/70">
-                  Estimasi Net PnL
-                </div>
-                <div
-                  className={`text-lg font-bold font-mono tabular-nums mt-0.5 ${
-                    !liveCalc
-                      ? "text-white/50"
-                      : liveCalc.netPnl >= 0
-                        ? "text-emerald-300"
-                        : "text-rose-300"
-                  }`}
-                >
-                  {liveCalc ? formatUsd(liveCalc.netPnl, true) : "—"}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] text-white/70">Points / Ticks</div>
-                <div className="text-sm font-mono tabular-nums font-semibold text-white mt-1">
-                  {liveCalc
-                    ? `${formatPoints(liveCalc.pointsCaptured)} (${liveCalc.ticksCaptured} tks)`
-                    : "—"}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] text-white/70">Risiko Awal ($)</div>
-                <div className="text-sm font-mono tabular-nums font-semibold text-amber-200 mt-1">
-                  {liveCalc?.initialRiskUsd != null
-                    ? formatUsd(liveCalc.initialRiskUsd)
-                    : "Isi Stop Loss"}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] text-white/70">
-                  Realized R-Multiple
-                </div>
-                <div className="text-sm font-mono tabular-nums font-semibold text-teal-200 mt-1">
-                  {liveCalc ? formatR(liveCalc.rMultiple) : "—"}
-                </div>
-              </div>
-            </div>
-
+              </>
+            )}
             {/* Core Execution Fields */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div
+              className={
+                multi
+                  ? "grid grid-cols-2 lg:grid-cols-4 gap-3"
+                  : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+              }
+            >
               <div>
                 <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
                   Akun Trading
@@ -837,7 +962,7 @@ function TradeForm({
 
               <div>
                 <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
-                  Jumlah Kontrak
+                  {multi ? "Kontrak per trade" : "Jumlah Kontrak"}
                 </label>
                 <input
                   type="text"
@@ -854,154 +979,170 @@ function TradeForm({
               </div>
             </div>
 
-            {/* Entry & Exit Prices (Smart Paste + Contextual Placeholders) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
-                  Entry Price *
-                </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  required
-                  placeholder="Ketik atau paste harga entry"
-                  value={entryPrice}
-                  onPaste={(e) => handleSmartPricePaste(e, setEntryPrice)}
-                  onChange={(e) =>
-                    handleSmartPriceChange(e.target.value, setEntryPrice)
-                  }
-                  className="liquid-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-mono placeholder:text-[var(--ink-muted)]"
-                />
-              </div>
+            {!multi && (
+              <>
+                {/* Entry & Exit Prices (Smart Paste + Contextual Placeholders) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
+                      Entry Price *
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      required
+                      placeholder="Ketik atau paste harga entry"
+                      value={entryPrice}
+                      onPaste={(e) => handleSmartPricePaste(e, setEntryPrice)}
+                      onChange={(e) =>
+                        handleSmartPriceChange(e.target.value, setEntryPrice)
+                      }
+                      className="liquid-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-mono placeholder:text-[var(--ink-muted)]"
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
-                  Exit Price
-                </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="Harga keluar (kosongkan jika masih OPEN)"
-                  value={exitPrice}
-                  onPaste={(e) => handleSmartPricePaste(e, setExitPrice)}
-                  onChange={(e) =>
-                    handleSmartPriceChange(e.target.value, setExitPrice)
-                  }
-                  className="liquid-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-mono placeholder:text-[var(--ink-muted)]"
-                />
-              </div>
-            </div>
-
-            {/* Customizable Stop Loss & Take Profit (Price / Points / Ticks) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="liquid-glass-subtle p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-[var(--ink-primary)]">
-                    Stop Loss (Untuk Kalkulasi R)
-                  </label>
-                  <div className="inline-flex rounded-full liquid-pill p-0.5 text-[10px]">
-                    {modeButtons.map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          setSlMode(m.id);
-                          setStopLossInput("");
-                        }}
-                        className={`px-2.5 py-0.5 rounded-full font-semibold transition cursor-pointer ${
-                          slMode === m.id
-                            ? "bg-white text-slate-950 shadow-sm"
-                            : "text-[var(--ink-secondary)]"
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
+                      Exit Price
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="Harga keluar (kosongkan jika masih OPEN)"
+                      value={exitPrice}
+                      onPaste={(e) => handleSmartPricePaste(e, setExitPrice)}
+                      onChange={(e) =>
+                        handleSmartPriceChange(e.target.value, setExitPrice)
+                      }
+                      className="liquid-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-mono placeholder:text-[var(--ink-muted)]"
+                    />
                   </div>
                 </div>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder={
-                    slMode === "PRICE"
-                      ? "Ketik / paste harga stop loss"
-                      : slMode === "POINTS"
-                        ? "Jarak stop loss dalam points"
-                        : `Jarak stop loss dalam ticks (1 tick = ${spec.tickSize} pt)`
-                  }
-                  value={stopLossInput}
-                  onPaste={(e) => handleSmartPricePaste(e, setStopLossInput)}
-                  onChange={(e) =>
-                    handleSmartPriceChange(e.target.value, setStopLossInput)
-                  }
-                  className="liquid-input w-full px-3.5 py-2 rounded-xl text-sm font-mono placeholder:text-[var(--ink-muted)]"
-                />
-                {resolvedSl.price != null && (
-                  <div className="text-[11px] font-mono text-[var(--accent-primary)]">
-                    Level SL: <strong>{resolvedSl.price.toFixed(2)}</strong>
-                    {resolvedSl.points != null &&
-                      ` (${resolvedSl.points} pt • ${resolvedSl.ticks} ticks)`}
-                  </div>
-                )}
-              </div>
 
-              <div className="liquid-glass-subtle p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-[var(--ink-primary)]">
-                    Take Profit Target
-                  </label>
-                  <div className="inline-flex rounded-full liquid-pill p-0.5 text-[10px]">
-                    {modeButtons.map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          setTpMode(m.id);
-                          setTakeProfitInput("");
-                        }}
-                        className={`px-2.5 py-0.5 rounded-full font-semibold transition cursor-pointer ${
-                          tpMode === m.id
-                            ? "bg-white text-slate-950 shadow-sm"
-                            : "text-[var(--ink-secondary)]"
-                        }`}
+                {/* Customizable Stop Loss & Take Profit (Price / Points / Ticks) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="liquid-glass-subtle p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-[var(--ink-primary)]">
+                        Stop Loss (Untuk Kalkulasi R)
+                      </label>
+                      <div className="inline-flex rounded-full liquid-pill p-0.5 text-[10px]">
+                        {modeButtons.map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              setSlMode(m.id);
+                              setStopLossInput("");
+                            }}
+                            className={`px-2.5 py-0.5 rounded-full font-semibold transition cursor-pointer ${
+                              slMode === m.id
+                                ? "bg-white text-slate-950 shadow-sm"
+                                : "text-[var(--ink-secondary)]"
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      placeholder={
+                        slMode === "PRICE"
+                          ? "Ketik / paste harga stop loss"
+                          : slMode === "POINTS"
+                            ? "Jarak stop loss dalam points"
+                            : `Jarak stop loss dalam ticks (1 tick = ${spec.tickSize} pt)`
+                      }
+                      value={stopLossInput}
+                      onPaste={(e) =>
+                        handleSmartPricePaste(e, setStopLossInput)
+                      }
+                      onChange={(e) =>
+                        handleSmartPriceChange(e.target.value, setStopLossInput)
+                      }
+                      className="liquid-input w-full px-3.5 py-2 rounded-xl text-sm font-mono placeholder:text-[var(--ink-muted)]"
+                    />
+                    {resolvedSl.price != null && (
+                      <div className="text-[11px] font-mono text-[var(--accent-primary)]">
+                        Level SL: <strong>{resolvedSl.price.toFixed(2)}</strong>
+                        {resolvedSl.points != null &&
+                          ` (${resolvedSl.points} pt • ${resolvedSl.ticks} ticks)`}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="liquid-glass-subtle p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-[var(--ink-primary)]">
+                        Take Profit Target
+                      </label>
+                      <div className="inline-flex rounded-full liquid-pill p-0.5 text-[10px]">
+                        {modeButtons.map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              setTpMode(m.id);
+                              setTakeProfitInput("");
+                            }}
+                            className={`px-2.5 py-0.5 rounded-full font-semibold transition cursor-pointer ${
+                              tpMode === m.id
+                                ? "bg-white text-slate-950 shadow-sm"
+                                : "text-[var(--ink-secondary)]"
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      placeholder={
+                        tpMode === "PRICE"
+                          ? "Ketik / paste harga take profit"
+                          : tpMode === "POINTS"
+                            ? "Jarak take profit dalam points"
+                            : `Jarak take profit dalam ticks (1 tick = ${spec.tickSize} pt)`
+                      }
+                      value={takeProfitInput}
+                      onPaste={(e) =>
+                        handleSmartPricePaste(e, setTakeProfitInput)
+                      }
+                      onChange={(e) =>
+                        handleSmartPriceChange(
+                          e.target.value,
+                          setTakeProfitInput,
+                        )
+                      }
+                      className="liquid-input w-full px-3.5 py-2 rounded-xl text-sm font-mono placeholder:text-[var(--ink-muted)]"
+                    />
+                    {resolvedTp.price != null && (
+                      <div
+                        className="text-[11px] font-mono"
+                        style={{ color: "var(--pnl-pos)" }}
                       >
-                        {m.label}
-                      </button>
-                    ))}
+                        Level TP: <strong>{resolvedTp.price.toFixed(2)}</strong>
+                        {resolvedTp.points != null &&
+                          ` (${resolvedTp.points} pt • ${resolvedTp.ticks} ticks)`}
+                      </div>
+                    )}
                   </div>
                 </div>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder={
-                    tpMode === "PRICE"
-                      ? "Ketik / paste harga take profit"
-                      : tpMode === "POINTS"
-                        ? "Jarak take profit dalam points"
-                        : `Jarak take profit dalam ticks (1 tick = ${spec.tickSize} pt)`
-                  }
-                  value={takeProfitInput}
-                  onPaste={(e) => handleSmartPricePaste(e, setTakeProfitInput)}
-                  onChange={(e) =>
-                    handleSmartPriceChange(e.target.value, setTakeProfitInput)
-                  }
-                  className="liquid-input w-full px-3.5 py-2 rounded-xl text-sm font-mono placeholder:text-[var(--ink-muted)]"
-                />
-                {resolvedTp.price != null && (
-                  <div
-                    className="text-[11px] font-mono"
-                    style={{ color: "var(--pnl-pos)" }}
-                  >
-                    Level TP: <strong>{resolvedTp.price.toFixed(2)}</strong>
-                    {resolvedTp.points != null &&
-                      ` (${resolvedTp.points} pt • ${resolvedTp.ticks} ticks)`}
-                  </div>
-                )}
-              </div>
-            </div>
-
+              </>
+            )}
             {/* Directly Typable Entry/Exit Timestamps (ET default + Local toggle) & Commission */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div
+              className={
+                multi
+                  ? "grid sm:grid-cols-2 gap-4"
+                  : "grid grid-cols-1 sm:grid-cols-3 gap-4"
+              }
+            >
               <div>
                 <div className="flex items-center justify-between gap-1 mb-1.5">
                   <label className="text-xs font-semibold text-[var(--ink-secondary)]">
@@ -1062,62 +1203,90 @@ function TradeForm({
                 </div>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold text-[var(--ink-secondary)]">
-                    Waktu Exit ({timeTzMode === "ET" ? "ET" : "Lokal"})
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExitTimeText(formatForActiveTz(undefined))
+              {multi && (
+                <label className="text-xs text-[var(--ink-secondary)] font-semibold">
+                  {netEdit ? "Catatan evaluasi" : "Alasan entry bersama"}
+                  <textarea
+                    value={notes}
+                    rows={2}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder={
+                      netEdit
+                        ? "Tulis catatan trade ini"
+                        : "Tulis setup sekali untuk semua trade"
                     }
-                    className="text-[10px] font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
-                  >
-                    Sekarang
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  placeholder={
-                    timeTzMode === "ET"
-                      ? "Opsional (waktu ET)"
-                      : "Opsional (waktu lokal)"
-                  }
-                  value={exitTimeText}
-                  onChange={(e) => setExitTimeText(e.target.value)}
-                  className="liquid-input w-full px-3.5 py-2.5 rounded-2xl text-xs font-mono placeholder:text-[var(--ink-muted)]"
-                />
-                {exitTimeText.trim() && (
-                  <div className="mt-1 text-[10px] font-mono text-[var(--ink-muted)]">
-                    {parsedExitDate
-                      ? `${formatTypableEtDateTime(parsedExitDate.toISOString())} ET`
-                      : "Format tidak valid (contoh: 09:55)"}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
-                  Komisi Override ($)
+                    className="liquid-input w-full px-3 py-2 mt-2 text-sm font-normal"
+                  />
                 </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder={
-                    liveCalc
-                      ? `Otomatis ($${liveCalc.commissions})`
-                      : "Kosongkan untuk komisi otomatis"
-                  }
-                  value={commissions}
-                  onPaste={(e) => handleSmartPricePaste(e, setCommissions)}
-                  onChange={(e) =>
-                    handleSmartPriceChange(e.target.value, setCommissions)
-                  }
-                  className="liquid-input w-full px-3.5 py-2.5 rounded-2xl text-xs font-mono placeholder:text-[var(--ink-muted)]"
-                />
-              </div>
+              )}
+              {!multi && (
+                <>
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-semibold text-[var(--ink-secondary)]">
+                        Waktu Exit ({timeTzMode === "ET" ? "ET" : "Lokal"})
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExitTimeText(formatForActiveTz(undefined))
+                        }
+                        className="text-[10px] font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
+                      >
+                        Sekarang
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder={
+                        timeTzMode === "ET"
+                          ? "Opsional (waktu ET)"
+                          : "Opsional (waktu lokal)"
+                      }
+                      value={exitTimeText}
+                      onChange={(e) => setExitTimeText(e.target.value)}
+                      className="liquid-input w-full px-3.5 py-2.5 rounded-2xl text-xs font-mono placeholder:text-[var(--ink-muted)]"
+                    />
+                    {exitTimeText.trim() && (
+                      <div className="mt-1 text-[10px] font-mono text-[var(--ink-muted)]">
+                        {parsedExitDate
+                          ? `${formatTypableEtDateTime(parsedExitDate.toISOString())} ET`
+                          : "Format tidak valid (contoh: 09:55)"}
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
+                      Komisi Override ($)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      placeholder={
+                        liveCalc
+                          ? `Otomatis ($${liveCalc.commissions})`
+                          : "Kosongkan untuk komisi otomatis"
+                      }
+                      value={commissions}
+                      onPaste={(e) => handleSmartPricePaste(e, setCommissions)}
+                      onChange={(e) =>
+                        handleSmartPriceChange(e.target.value, setCommissions)
+                      }
+                      className="liquid-input w-full px-3.5 py-2.5 rounded-2xl text-xs font-mono placeholder:text-[var(--ink-muted)]"
+                    />
+                  </div>
+                </>
+              )}
             </div>
+            {multi && (
+              <MultiTrade
+                rows={rows}
+                setRows={setRows}
+                base={parsedEntryDate}
+                editing={netEdit}
+              />
+            )}
 
             {/* Playbook & Psychology */}
             <div className="liquid-glass-subtle p-5 space-y-4">
@@ -1212,31 +1381,40 @@ function TradeForm({
                 Eksekusi ini 100% mematuhi aturan Trading Plan saya
               </label>
 
-              <TradeTagPicker tags={tags} selected={selectedTagIds} toggle={toggleTag} disabled={saving} />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
-                Catatan Evaluasi & Narasi Market
-              </label>
-              <textarea
-                rows={3}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Apa alasan entry, bagaimana reaksi harga di level likuiditas NQ, dan apa yang bisa ditingkatkan?"
-                className="liquid-input w-full px-4 py-3 rounded-2xl text-sm placeholder:text-[var(--ink-muted)]"
+              <TradeTagPicker
+                tags={tags}
+                selected={selectedTagIds}
+                toggle={toggleTag}
+                disabled={saving}
               />
             </div>
+
+            {!multi && (
+              <div>
+                <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
+                  Catatan Evaluasi & Narasi Market
+                </label>
+                <textarea
+                  rows={3}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Apa alasan entry, bagaimana reaksi harga di level likuiditas NQ, dan apa yang bisa ditingkatkan?"
+                  className="liquid-input w-full px-4 py-3 rounded-2xl text-sm placeholder:text-[var(--ink-muted)]"
+                />
+              </div>
+            )}
 
             {/* Neon Object Storage Screenshots */}
             <div className="liquid-glass-subtle p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-[var(--ink-primary)]">
                   <ClipboardPaste className="h-4 w-4 text-[var(--accent-primary)]" />
-                  Screenshot Chart (Neon Object Storage)
+                  {multi && !netEdit
+                    ? "Screenshot untuk semua trade"
+                    : "Screenshot Chart"}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 max-w-full">
                   <select
                     value={uploadStage}
                     onChange={(e) => setUploadStage(e.target.value)}
@@ -1352,15 +1530,29 @@ function TradeForm({
                 </div>
               )}
             </div>
-          </div>
+          </fieldset>
 
-          <div className="sticky bottom-0 z-10 px-6 sm:px-7 py-4 border-t border-[var(--glass-border-subtle)] bg-[var(--glass-modal-bg)] backdrop-blur-xl flex items-center justify-end gap-3">
+          <div className="sticky bottom-0 z-10 px-4 sm:px-7 py-4 border-t border-[var(--glass-border-subtle)] bg-[var(--glass-modal-bg)] backdrop-blur-xl flex flex-wrap items-center justify-end gap-2">
+            {error && (
+              <p
+                role="alert"
+                className="w-full text-xs font-semibold text-[var(--ink-primary)]"
+              >
+                {error}
+              </p>
+            )}
+            {multi && !netEdit && !saved && summary.complete && (
+              <span className="mr-auto text-xs font-semibold tabular-nums">
+                Net {formatUsd(summary.total, true)}
+              </span>
+            )}
             <button
               type="button"
               onClick={onClose}
+              disabled={saving}
               className="liquid-pill px-5 py-2.5 rounded-full text-sm font-semibold cursor-pointer"
             >
-              Batal
+              {saved ? "Tutup" : "Batal"}
             </button>
             <button
               type="submit"
@@ -1368,7 +1560,15 @@ function TradeForm({
               className="liquid-cta px-6 py-2.5 rounded-full font-bold text-sm inline-flex items-center gap-2 disabled:opacity-50 cursor-pointer"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-              {saving ? "Menyimpan..." : "Simpan Transaksi"}
+              {saving
+                ? "Menyimpan..."
+                : saved
+                  ? saved.pending.length
+                    ? "Ulangi upload"
+                    : "Muat ulang"
+                  : multi && !netEdit
+                    ? "Simpan " + rows.length + " Trade"
+                    : "Simpan Transaksi"}
             </button>
           </div>
         </form>
