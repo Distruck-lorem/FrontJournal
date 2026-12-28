@@ -19,7 +19,7 @@ import {
   ChevronDown,
   Eye,
   EyeOff,
-  FileSpreadsheet,
+  Wallet,
   Grid3x3,
   House,
   Image as ImageIcon,
@@ -35,7 +35,6 @@ import {
   Target,
   TrendingUp,
   TrendingDown,
-  Wallet,
   X,
   Briefcase,
   Plus,
@@ -409,7 +408,7 @@ export function Home({
     [Bell, "Berita", onNews],
     [Briefcase, "Prop Hub", () => navigate("prop-hub")],
     [Brain, "Playbook", () => navigate("playbooks")],
-    [FileSpreadsheet, "Import & Akun", () => navigate("import")],
+    [Wallet, "Import & Akun", () => navigate("import")],
     [LogOut, "Keluar", onLogout],
   ] as const;
   return (
@@ -687,6 +686,12 @@ export function Home({
               Tanggal mengikuti waktu New York. Pilihan akun berlaku juga di
               Analitik, Jurnal, Kalender dan Playbook.
             </p>
+            <button
+              className="period-option"
+              onClick={() => navigate("import")}
+            >
+              Kelola akun <Wallet />
+            </button>
             {([7, 30, 90, "all"] as const).map((d) => (
               <button
                 key={d}

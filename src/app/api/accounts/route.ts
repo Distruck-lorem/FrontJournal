@@ -112,7 +112,7 @@ export async function PATCH(request: Request) {
           : existing.name,
       firmName:
         body.firmName !== undefined
-          ? String(body.firmName).trim() || null
+          ? String(body.firmName ?? "").trim() || null
           : existing.firmName,
       accountType:
         body.accountType !== undefined

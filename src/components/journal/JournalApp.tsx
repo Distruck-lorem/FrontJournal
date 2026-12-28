@@ -13,7 +13,7 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
-  FileSpreadsheet,
+  Wallet,
   ListOrdered,
   Loader2,
   LogOut,
@@ -99,8 +99,8 @@ const TAB_TITLES: Record<WorkspaceTab, { title: string; suffix: string }> = {
     suffix: "Psikologi",
   },
   import: {
-    title: "Import CSV &",
-    suffix: "Akun",
+    title: "Akun",
+    suffix: "& Import",
   },
 };
 
@@ -155,6 +155,9 @@ function Workspace({
   onIntro: () => void;
 }) {
   const router = useRouter();
+  const [startWithImport, setStartWithImport] = useState(
+    initialTab === "import",
+  );
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
   const [data, setData] = useState<JournalBootstrapData | null>(null);
   const [choice, setSelectedAccountId] = useState<string>("");
@@ -760,14 +763,15 @@ function Workspace({
     {
       id: "import",
       label: "Import & Akun",
-      shortLabel: "Import",
-      icon: FileSpreadsheet,
+      shortLabel: "Akun",
+      icon: Wallet,
     },
   ];
 
   const currentEquity = summary.equityCurve.at(-1)?.equity ?? 0;
   const headerCopy = TAB_TITLES[activeTab];
   function switchTab(tab: WorkspaceTab) {
+    if (tab === "import") setStartWithImport(false);
     setActiveTab(tab);
     window.scrollTo(0, 0);
   }
@@ -820,7 +824,7 @@ function Workspace({
                   menuMinWidth={220}
                   options={scopes.options}
                 />
-                {activeAccount && (
+                {activeAccount && activeTab !== "import" && (
                   <button
                     type="button"
                     aria-label="Kustomisasi Rules Akun"
@@ -931,32 +935,34 @@ function Workspace({
             key={activeTab}
             className="fj-wrap fj-content space-y-4 sm:space-y-5"
           >
-            {historyView && activeTab !== "prop-hub" && (
-              <div className="fj-history">
-                <span>Riwayat akun</span>
-                <p>
-                  {pool?.length === 1
-                    ? "Kamu melihat akun lama."
-                    : "Ringkasan mencakup akun lama."}{" "}
-                  Trade baru dan impor hanya untuk akun aktif.
-                </p>
-                {activeAccounts.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSelectedAccountId(
-                        (
-                          activeAccounts.find((a) => !isPracticeAccount(a)) ??
-                          activeAccounts[0]
-                        ).id,
-                      )
-                    }
-                  >
-                    Ke akun aktif ↗
-                  </button>
-                )}
-              </div>
-            )}
+            {historyView &&
+              activeTab !== "prop-hub" &&
+              activeTab !== "import" && (
+                <div className="fj-history">
+                  <span>Riwayat akun</span>
+                  <p>
+                    {pool?.length === 1
+                      ? "Kamu melihat akun lama."
+                      : "Ringkasan mencakup akun lama."}{" "}
+                    Trade baru dan impor hanya untuk akun aktif.
+                  </p>
+                  {activeAccounts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedAccountId(
+                          (
+                            activeAccounts.find((a) => !isPracticeAccount(a)) ??
+                            activeAccounts[0]
+                          ).id,
+                        )
+                      }
+                    >
+                      Ke akun aktif ↗
+                    </button>
+                  )}
+                </div>
+              )}
             {/* Auto-Breach Notice Banner */}
             {breachNotices.map((notice) => (
               <div
@@ -1291,7 +1297,14 @@ function Workspace({
             {activeTab === "import" && (
               <ImportAccountsTab
                 accounts={data.accounts}
-                activeAccountId={activeAccount?.id ?? "ALL"}
+                startWithImport={startWithImport}
+                trades={data.trades}
+                selectedAccountId={selectedAccountId}
+                onAccount={setSelectedAccountId}
+                onView={(id, view) => {
+                  setSelectedAccountId(id);
+                  switchTab(view);
+                }}
                 onRefresh={async (id) => {
                   if (id) setSelectedAccountId(id);
                   await fetchJournal();
