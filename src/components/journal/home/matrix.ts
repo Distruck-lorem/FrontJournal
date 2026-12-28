@@ -1,4 +1,5 @@
 import { dotRenderer } from "./dot-renderer";
+import { matrixPointer } from "./matrix-pointer";
 
 // Each scene owns one animation loop. All coordinates are CSS pixels.
 export const defaultName = "Porsche 911 GT3 RS";
@@ -84,7 +85,7 @@ export function mountMatrix(
     blend = progress,
     last = 0,
     ticket = 0;
-  const cursor = { x: 0.5, y: 0.5, a: 0, tx: 0.5, ty: 0.5, ta: 0 };
+  const cursor = matrixPointer();
   const clamp = (t: number) => Math.min(1, Math.max(0, t)),
     smooth = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t)),
     tau = 2 * Math.PI;
@@ -363,19 +364,24 @@ export function mountMatrix(
     }
   }
   let previousDx = NaN,
+    previousDy = NaN,
     previousTitle = -1,
     previousAlpha = -1;
   function draw() {
     if (!ready || !photo) return;
     const dx =
-      Math.round(cursor.a * (cursor.x - 0.5) * Math.min(17, w * 0.022) * 100) /
+      Math.round(cursor.a * (cursor.x - 0.5) * Math.min(34, w * 0.032) * 100) /
+      100;
+    const dy =
+      Math.round(cursor.a * (cursor.y - 0.5) * Math.min(10, h * 0.02) * 100) /
       100;
     const title = 0.96 * smooth(elapsed / 1.05);
     const alpha = smooth((elapsed - 1.35) / 1.22) * (1 - blend);
-    if (dx !== previousDx) {
-      word.style.transform = `translate3d(${-dx * 0.55}px,0,0)`;
-      car.style.transform = `translate3d(${dx}px,0,0)`;
+    if (dx !== previousDx || dy !== previousDy) {
+      word.style.transform = `translate3d(${-dx * 0.55}px,${-dy * 0.55}px,0)`;
+      car.style.transform = `translate3d(${dx}px,${dy}px,0)`;
       previousDx = dx;
+      previousDy = dy;
     }
     if (title !== previousTitle)
       word.style.opacity = String((previousTitle = title));
@@ -406,7 +412,7 @@ export function mountMatrix(
         const power = light * (0.89 + 0.11 * Math.sin(24 * a + phase * 2));
         point(
           x + dx + mx,
-          y + my,
+          y + dy + my,
           size * 0.55,
           clamp(power * (1 - alpha) * (0.12 + 0.88 * q) * 1.35),
         );
@@ -414,23 +420,18 @@ export function mountMatrix(
     }
     dots.draw(stream, used, waveFloats);
   }
-  function resetPointer() {
-    cursor.tx = 0.5;
-    cursor.ty = 0.5;
-    cursor.ta = 0;
-  }
-  field.onpointermove = field.onpointerdown = (e) => {
-    if (pointerOn && !paused) {
-      const r = field.getBoundingClientRect();
-      cursor.tx = (e.clientX - r.left) / w;
-      cursor.ty = (e.clientY - r.top) / h;
-      cursor.ta = 1;
-    }
-  };
-  field.onpointerleave = field.onpointercancel = resetPointer;
+  field.onpointerenter =
+    field.onpointermove =
+    field.onpointerdown =
+      (e) => {
+        if (pointerOn && !paused && !covered)
+          cursor.move(e.clientX, e.clientY, field.getBoundingClientRect());
+      };
+  field.onpointerleave = field.onpointercancel = cursor.reset;
   field.onpointerup = (e) => {
-    if (e.pointerType === "touch") resetPointer();
+    if (e.pointerType === "touch") cursor.reset();
   };
+  window.addEventListener("blur", cursor.reset);
   function frame(now: number) {
     ticket = 0;
     if (!ready || paused || covered || document.hidden) return;
@@ -443,10 +444,7 @@ export function mountMatrix(
     phase += delta * speed;
     progress = clamp(progress + (dotMode ? 1 : -1) * delta * 1.7);
     blend = smooth(progress);
-    const follow = 1 - Math.exp(-delta * 10);
-    cursor.x += (cursor.tx - cursor.x) * follow;
-    cursor.y += (cursor.ty - cursor.y) * follow;
-    cursor.a += (cursor.ta - cursor.a) * follow;
+    cursor.advance(delta);
     draw();
   }
   function start() {
@@ -460,7 +458,7 @@ export function mountMatrix(
     if (document.hidden || paused || covered) {
       cancelAnimationFrame(ticket);
       ticket = 0;
-      resetPointer();
+      cursor.reset();
     } else start();
   }
   document.addEventListener("visibilitychange", syncPlayback);
@@ -496,7 +494,7 @@ export function mountMatrix(
       const recolor = left !== next.left || right !== next.right;
       const glassChanged = transmission !== next.transmission;
       ({ speed, brightness, pointerOn, transmission, left, right } = next);
-      if (!pointerOn) resetPointer();
+      if (!pointerOn) cursor.reset();
       if (stop && dotMode !== showDots) elapsed = Math.max(3, elapsed);
       dotMode = showDots;
       paused = stop;
@@ -527,9 +525,11 @@ export function mountMatrix(
       window.clearTimeout(resizeTimer);
       cancelAnimationFrame(ticket);
       document.removeEventListener("visibilitychange", syncPlayback);
+      window.removeEventListener("blur", cursor.reset);
       dots.destroy();
       field.replaceChildren();
-      field.onpointerdown =
+      field.onpointerenter =
+        field.onpointerdown =
         field.onpointermove =
         field.onpointerleave =
         field.onpointercancel =

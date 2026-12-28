@@ -128,7 +128,7 @@ function readEffects(key: string) {
     e.brightness <= 1.6 &&
     e.transmission >= 0 &&
     e.transmission <= 1
-    ? e
+    ? { ...e, pointerOn: e.pointerOn ?? defaultEffects.pointerOn }
     : defaultEffects;
 }
 async function uploaded(file: File) {
