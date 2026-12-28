@@ -1,6 +1,7 @@
-const CACHE_NAME = "frontjournal-pwa-v1";
+const CACHE_NAME = "frontjournal-pwa-v2";
 const PRECACHE_URLS = [
   "/offline",
+  "/icons/frontjournal.svg",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/apple-touch-icon.png",
