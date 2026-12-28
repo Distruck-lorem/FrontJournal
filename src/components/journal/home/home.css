@@ -362,6 +362,14 @@
 .fj-obsidian #field {
   position: absolute;
   inset: 0;
+  overflow: hidden;
+  contain: strict;
+}
+.fj-obsidian #field canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
   width: 100%;
   height: 100%;
   display: block;

@@ -244,7 +244,7 @@ export function Home({
   const [panel, open] = useState<Panel | null>(null),
     [error, fail] = useState("");
   const [busy, setBusy] = useState(false);
-  const canvas = useRef<HTMLCanvasElement>(null),
+  const field = useRef<HTMLDivElement>(null),
     dialog = useRef<HTMLDialogElement>(null),
     engine = useRef<ReturnType<typeof mountMatrix> | null>(null);
   const today = nyDay(new Date());
@@ -266,7 +266,7 @@ export function Home({
   }
   const create = useEffectEvent(() =>
     mountMatrix(
-      canvas.current!,
+      field.current!,
       item.name,
       item.image,
       effects,
@@ -543,7 +543,7 @@ export function Home({
           })}
         </section>
         <section id="stage" aria-label="Target pribadi">
-          <canvas ref={canvas} id="field" aria-label={item.name} />
+          <div ref={field} id="field" role="img" aria-label={item.name} />
           {error && panel === null && <p role="alert">{error}</p>}
         </section>
         <footer className="shell" id="foot">

@@ -1,4 +1,6 @@
-// Each instance owns one canvas and one animation loop. All coordinates are CSS pixels.
+import { dotRenderer } from "./dot-renderer";
+
+// Each scene owns one animation loop. All coordinates are CSS pixels.
 export const defaultName = "Porsche 911 GT3 RS";
 export const defaultEffects = {
   speed: 1,
@@ -21,7 +23,7 @@ const rows = Array.from({ length: 43 }, (_, j) => {
 });
 
 export function mountMatrix(
-  canvas: HTMLCanvasElement,
+  field: HTMLDivElement,
   name: string,
   image: string,
   initial: Effects,
@@ -29,7 +31,7 @@ export function mountMatrix(
   initialDots: boolean,
   onFailure: () => void,
 ) {
-  const ctx = canvas.getContext("2d", { alpha: false })!;
+  let dots = dotRenderer(fallback);
   const hero = new Image(),
     custom = Boolean(image);
   let { speed, brightness, pointerOn, transmission, left, right } = initial;
@@ -48,7 +50,11 @@ export function mountMatrix(
     mirror: HTMLCanvasElement,
     word: HTMLCanvasElement,
     env: HTMLCanvasElement,
-    glints: HTMLCanvasElement;
+    glints: HTMLCanvasElement,
+    car: HTMLCanvasElement;
+  let stream: Float32Array,
+    used = 0,
+    columns = 0;
   let bounds: ReturnType<typeof getBounds>;
   const rowOffset = new Float32Array(rows.length);
   let particles: {
@@ -59,16 +65,18 @@ export function mountMatrix(
       size: number;
     }[] = [],
     ready = false,
-    disposed = false,
-    gradient: string | CanvasGradient;
-  function colors() {
-    if (left === right) {
-      gradient = left;
-      return;
-    }
-    gradient = ctx.createLinearGradient(0, 0, w, 0);
-    gradient.addColorStop(0, left);
-    gradient.addColorStop(1, right);
+    disposed = false;
+  function fallback() {
+    if (disposed) return;
+    dots.destroy();
+    dots = dotRenderer(fallback, true);
+    setup(true);
+  }
+  function point(px: number, py: number, radius: number, opacity: number) {
+    stream[used++] = px;
+    stream[used++] = py;
+    stream[used++] = radius;
+    stream[used++] = opacity;
   }
   let elapsed = reduced ? 4 : 0,
     phase = 0,
@@ -108,21 +116,26 @@ export function mountMatrix(
     if (r <= l || b <= t) return [0, 0, img.width, img.height];
     return [l / scale, t / scale, (r - l + 1) / scale, (b - t + 1) / scale];
   }
-  function setup() {
+  function setup(force = false) {
     if (!ready) return;
-    const width = canvas.clientWidth,
-      height = canvas.clientHeight;
+    const width = field.clientWidth,
+      height = field.clientHeight;
     if (!width || !height) return;
-    const scale = Math.min(2, devicePixelRatio, 3200 / width);
+    const scale = Math.min(2, devicePixelRatio, 2880 / width);
     // ResizeObserver also reports the initial dimensions after setup.
-    if (w === width && h === height && dpr === scale) return;
+    if (!force && w === width && h === height && dpr === scale) return;
     w = width;
     h = height;
     dpr = scale;
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    colors();
+    // Budget only the animated pixels. The static car and title stay sharp.
+    const budget = dots.accelerated ? 2_200_000 : 1_200_000;
+    const dotScale = Math.min(dpr, Math.sqrt(budget / (w * h)));
+    dots.canvas.width = Math.round(w * dotScale);
+    dots.canvas.height = Math.round(h * dotScale);
+    columns = Math.min(
+      dots.accelerated ? 235 : 174,
+      Math.ceil(w / (w < 670 ? 4.2 : 6.6)),
+    );
     const ratio = bounds[2] / bounds[3],
       compact = w / h < 1.8;
     cw = Math.min(
@@ -173,7 +186,11 @@ export function mountMatrix(
     m.fillStyle = mask;
     m.globalCompositeOperation = "destination-in";
     m.fillRect(0, 0, mirror.width, mirror.height);
-    const step = Math.max(2.3, cw / 270),
+    const step = Math.max(
+        2.3,
+        cw / (dots.accelerated ? 270 : 200),
+        Math.sqrt((cw * ch) / 26000),
+      ),
       s = bitmap(cw / step, ch / step),
       sc = s.getContext("2d")!;
     sc.drawImage(photo, 0, 0, s.width, s.height);
@@ -193,6 +210,11 @@ export function mountMatrix(
           size: step * (0.16 + light * 0.23) * 1.8,
         });
       }
+    stream = new Float32Array(
+      ((columns + 5) * rows.length + particles.length) * 4,
+    );
+    dots.resize(w, h, stream.byteLength);
+    dots.colors(left, right);
     word = bitmap(w * dpr, h * dpr);
     const a = word.getContext("2d")!;
     a.scale(dpr, dpr);
@@ -266,14 +288,30 @@ export function mountMatrix(
     if (!custom)
       for (const f of [0.2, 0.807])
         halo(x + cw * f, y + ch, cw * 0.125, ch * 0.031, "#000");
-    canvas.setAttribute(
-      "aria-label",
-      name + " dengan gelombang titik monokrom",
-    );
+    car = bitmap(photo.width, photo.height + mirror.height + dpr);
+    car.style.left = (100 * x) / w + "%";
+    car.style.top = (100 * y) / h + "%";
+    car.style.width = (100 * cw) / w + "%";
+    car.style.height = (100 * car.height) / (dpr * h) + "%";
+    composeCar();
+    previousDx = previousTitle = previousAlpha = NaN;
+    field.replaceChildren(env, word, dots.canvas, car);
+    field.setAttribute("aria-label", name + " dengan gelombang titik monokrom");
     draw();
   }
+  // Merge the reflection, body and highlights only when the artwork or glass changes.
+  function composeCar() {
+    const c = car.getContext("2d")!;
+    c.clearRect(0, 0, car.width, car.height);
+    c.globalAlpha = 1 - transmission * 0.64;
+    c.drawImage(mirror, 0, photo.height + dpr);
+    c.globalAlpha = 1 - transmission;
+    c.drawImage(photo, 0, 0);
+    c.globalAlpha = 4 * transmission * (1 - transmission);
+    c.drawImage(glints, 0, 0);
+  }
   function waves() {
-    const points = Math.min(235, Math.ceil(w / (w < 670 ? 4.2 : 6.6))),
+    const points = columns,
       ox = cursor.x * w,
       oy = cursor.y * h,
       reachSquared = Math.min(w * 0.33, 235) ** 2,
@@ -281,7 +319,6 @@ export function mountMatrix(
     const base = y + ch * 0.54,
       amp = Math.min(ch * 0.47, 200),
       unit = Math.min(1.25, Math.max(0.76, w / 1340));
-    ctx.fillStyle = gradient;
     for (let j = 0; j < rows.length; j++) {
       const z = rows[j].z;
       rowOffset[j] = (z - 0.5) * 1.47 + 0.13 * Math.cos(7 * z + freq);
@@ -321,44 +358,33 @@ export function mountMatrix(
         if (alpha < 0.034) continue;
         const radius =
           radiusScale * (0.56 + z * 0.59 + crest * 0.35 + hot * 0.6);
-        ctx.globalAlpha = alpha;
-        if (radius < 1.02)
-          ctx.fillRect(
-            px - radius * 0.86,
-            py - radius * 0.86,
-            radius * 1.72,
-            radius * 1.72,
-          );
-        else {
-          ctx.beginPath();
-          ctx.arc(px, py, radius, 0, tau);
-          ctx.fill();
-        }
+        point(px, py, radius, alpha);
       }
     }
-    ctx.globalAlpha = 1;
   }
+  let previousDx = NaN,
+    previousTitle = -1,
+    previousAlpha = -1;
   function draw() {
     if (!ready || !photo) return;
-    const dx = cursor.a * (cursor.x - 0.5) * Math.min(17, w * 0.022);
-    ctx.drawImage(env, 0, 0, w, h);
-    ctx.globalAlpha = 0.96 * smooth(elapsed / 1.05);
-    ctx.drawImage(word, -dx * 0.55, 0, w, h);
-    ctx.globalAlpha = 1;
-    waves();
+    const dx =
+      Math.round(cursor.a * (cursor.x - 0.5) * Math.min(17, w * 0.022) * 100) /
+      100;
+    const title = 0.96 * smooth(elapsed / 1.05);
     const alpha = smooth((elapsed - 1.35) / 1.22) * (1 - blend);
-    ctx.save();
-    ctx.translate(x + dx, y);
-    if (alpha > 0.005) {
-      ctx.globalAlpha = alpha * (1 - transmission * 0.64);
-      ctx.drawImage(mirror, 0, ch + 1, cw, mirror.height / dpr);
-      ctx.globalAlpha = alpha * (1 - transmission);
-      ctx.drawImage(photo, 0, 0, cw, ch);
-      ctx.globalAlpha = alpha * 4 * transmission * (1 - transmission);
-      ctx.drawImage(glints, 0, 0, cw, ch);
+    if (dx !== previousDx) {
+      word.style.transform = `translate3d(${-dx * 0.55}px,0,0)`;
+      car.style.transform = `translate3d(${dx}px,0,0)`;
+      previousDx = dx;
     }
+    if (title !== previousTitle)
+      word.style.opacity = String((previousTitle = title));
+    if (alpha !== previousAlpha)
+      car.style.opacity = String((previousAlpha = alpha));
+    used = 0;
+    waves();
+    const waveFloats = used;
     if (alpha < 0.999) {
-      ctx.fillStyle = "#fff";
       const settled = elapsed >= 1.77;
       for (const { x: a, y: b, light, noise: r, size } of particles) {
         const q = settled ? 1 : smooth((elapsed - 0.38 * a - 0.25 * r) / 1.14);
@@ -378,34 +404,39 @@ export function mountMatrix(
             : 0) +
           blend * 1.3 * Math.sin(phase * 2 + a * 15 + b * 4);
         const power = light * (0.89 + 0.11 * Math.sin(24 * a + phase * 2));
-        ctx.globalAlpha = clamp(power * (1 - alpha) * (0.12 + 0.88 * q) * 1.35);
-        ctx.fillRect(mx - size / 2, my - size / 2, size, size);
+        point(
+          x + dx + mx,
+          y + my,
+          size * 0.55,
+          clamp(power * (1 - alpha) * (0.12 + 0.88 * q) * 1.35),
+        );
       }
     }
-    ctx.restore();
-    ctx.globalAlpha = 1;
+    dots.draw(stream, used, waveFloats);
   }
   function resetPointer() {
     cursor.tx = 0.5;
     cursor.ty = 0.5;
     cursor.ta = 0;
   }
-  canvas.onpointermove = canvas.onpointerdown = (e) => {
+  field.onpointermove = field.onpointerdown = (e) => {
     if (pointerOn && !paused) {
-      const r = canvas.getBoundingClientRect();
+      const r = field.getBoundingClientRect();
       cursor.tx = (e.clientX - r.left) / w;
       cursor.ty = (e.clientY - r.top) / h;
       cursor.ta = 1;
     }
   };
-  canvas.onpointerleave = canvas.onpointercancel = resetPointer;
-  canvas.onpointerup = (e) => {
+  field.onpointerleave = field.onpointercancel = resetPointer;
+  field.onpointerup = (e) => {
     if (e.pointerType === "touch") resetPointer();
   };
   function frame(now: number) {
     ticket = 0;
     if (!ready || paused || covered || document.hidden) return;
-    // Follow the display cadence. Limit the jump after a long main-thread task.
+    // Use whole refresh intervals: 60 → 60, 120 → 60, 144 → 72, 165 → 55, 180 → 60.
+    ticket = requestAnimationFrame(frame);
+    if (now - last < 13) return;
     const delta = Math.max(0, Math.min((now - last) / 1000, 0.05));
     last = now;
     elapsed += delta;
@@ -417,7 +448,6 @@ export function mountMatrix(
     cursor.y += (cursor.ty - cursor.y) * follow;
     cursor.a += (cursor.ta - cursor.a) * follow;
     draw();
-    ticket = requestAnimationFrame(frame);
   }
   function start() {
     if (!ticket && !paused && !covered && ready && !document.hidden) {
@@ -438,8 +468,8 @@ export function mountMatrix(
   let resizeTimer: number | undefined;
   const observer = new ResizeObserver(() => {
     window.clearTimeout(resizeTimer);
-    const width = canvas.clientWidth,
-      height = canvas.clientHeight;
+    const width = field.clientWidth,
+      height = field.clientHeight;
     if (w === width && h === height) return;
     // Recompose immediately when focus mode or orientation changes.
     if (!w || !h || Math.abs(width / w - height / h) > 0.25) setup();
@@ -455,25 +485,27 @@ export function mountMatrix(
       bounds = getBounds(hero);
       ready = true;
       setup();
-      observer.observe(canvas);
+      observer.observe(field);
       start();
     })
     .catch(() => {
       if (!disposed) onFailure();
     });
   return {
-    update(next: Effects, stop: boolean, dots: boolean) {
+    update(next: Effects, stop: boolean, showDots: boolean) {
       const recolor = left !== next.left || right !== next.right;
+      const glassChanged = transmission !== next.transmission;
       ({ speed, brightness, pointerOn, transmission, left, right } = next);
       if (!pointerOn) resetPointer();
-      if (stop && dotMode !== dots) elapsed = Math.max(3, elapsed);
-      dotMode = dots;
+      if (stop && dotMode !== showDots) elapsed = Math.max(3, elapsed);
+      dotMode = showDots;
       paused = stop;
       if (paused) {
         progress = blend = +dotMode;
         if (!pointerOn) cursor.a = 0;
       }
-      if (ready && photo && recolor) colors();
+      if (ready && car && glassChanged) composeCar();
+      if (ready && car && recolor) dots.colors(left, right);
       if (paused) draw();
       syncPlayback();
     },
@@ -495,11 +527,13 @@ export function mountMatrix(
       window.clearTimeout(resizeTimer);
       cancelAnimationFrame(ticket);
       document.removeEventListener("visibilitychange", syncPlayback);
-      canvas.onpointerdown =
-        canvas.onpointermove =
-        canvas.onpointerleave =
-        canvas.onpointercancel =
-        canvas.onpointerup =
+      dots.destroy();
+      field.replaceChildren();
+      field.onpointerdown =
+        field.onpointermove =
+        field.onpointerleave =
+        field.onpointercancel =
+        field.onpointerup =
           null;
     },
   };
