@@ -1,0 +1,474 @@
+// Each instance owns one canvas and one animation loop. All coordinates are CSS pixels.
+export const defaultName = "Porsche 911 GT3 RS";
+export const defaultEffects = {
+  speed: 1,
+  brightness: 1,
+  pointerOn: true,
+  transmission: 0.66,
+  left: "#ffffff",
+  right: "#ffffff",
+};
+export type Effects = typeof defaultEffects;
+export function mountMatrix(
+  canvas: HTMLCanvasElement,
+  name: string,
+  image: string,
+  initial: Effects,
+  initialPause: boolean,
+  initialDots: boolean,
+  onFailure: () => void,
+) {
+  const ctx = canvas.getContext("2d", { alpha: false })!;
+  const hero = new Image(),
+    custom = Boolean(image);
+  let { speed, brightness, pointerOn, transmission, left, right } = initial;
+  let paused = initialPause,
+    dotMode = initialDots;
+  const reduced = paused || dotMode;
+  let w: number,
+    h: number,
+    dpr: number,
+    cw: number,
+    ch: number,
+    x: number,
+    y: number;
+  let photo: HTMLCanvasElement,
+    mirror: HTMLCanvasElement,
+    word: HTMLCanvasElement,
+    env: HTMLCanvasElement,
+    glints: HTMLCanvasElement;
+  let particles: number[][] = [],
+    ready = false,
+    disposed = false,
+    gradient: CanvasGradient;
+  function colors() {
+    gradient = ctx.createLinearGradient(0, 0, w, 0);
+    gradient.addColorStop(0, left);
+    gradient.addColorStop(1, right);
+  }
+  let elapsed = reduced ? 4 : 0,
+    phase = 0,
+    blend = 0,
+    last = 0,
+    ticket = 0;
+  const cursor = { x: 0.5, y: 0.5, a: 0, tx: 0.5, ty: 0.5, ta: 0 };
+  const clamp = (t: number) => Math.min(1, Math.max(0, t)),
+    smooth = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t)),
+    tau = 2 * Math.PI;
+  function bitmap(a: number, b: number) {
+    const s = document.createElement("canvas");
+    s.width = Math.max(1, Math.round(a));
+    s.height = Math.max(1, Math.round(b));
+    return s;
+  }
+  function getBounds(img: HTMLImageElement): [number, number, number, number] {
+    const scale = Math.min(1, 1024 / img.width, 800 / img.height),
+      s = bitmap(img.width * scale, img.height * scale),
+      c = s.getContext("2d")!;
+    c.drawImage(img, 0, 0, s.width, s.height);
+    const data = c.getImageData(0, 0, s.width, s.height).data;
+    let l = s.width,
+      t = s.height,
+      r = 0,
+      b = 0;
+    for (let j = 0; j < s.height; j++)
+      for (let i = 0; i < s.width; i++) {
+        if (data[(j * s.width + i) * 4 + 3] > 56) {
+          l = Math.min(l, i);
+          r = Math.max(r, i);
+          t = Math.min(t, j);
+          b = Math.max(b, j);
+        }
+      }
+    if (r <= l || b <= t) return [0, 0, img.width, img.height];
+    return [l / scale, t / scale, (r - l + 1) / scale, (b - t + 1) / scale];
+  }
+  function setup() {
+    if (!ready) return;
+    w = canvas.clientWidth;
+    h = canvas.clientHeight;
+    if (!w || !h) return;
+    dpr = Math.min(2, devicePixelRatio, 3200 / w);
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    colors();
+    const bounds = getBounds(hero),
+      ratio = bounds[2] / bounds[3],
+      compact = w / h < 1.8;
+    cw = Math.min(
+      w * (w < 670 ? 0.94 : compact ? 0.86 : 0.765),
+      h * ratio * (custom ? 0.59 : 0.64),
+      1650,
+    );
+    ch = cw / ratio;
+    x = (w - cw) / 2;
+    y = h * 0.54 - ch * 0.48;
+    if (!compact) y = h * 0.852 - ch;
+    else y = Math.min(h * 0.83 - ch, h * 0.54 - ch * 0.42);
+    photo = bitmap(cw * dpr, ch * dpr);
+    const p = photo.getContext("2d")!;
+    p.filter = "grayscale(100%)";
+    p.imageSmoothingQuality = "high";
+    p.drawImage(hero, ...bounds, 0, 0, photo.width, photo.height);
+    // Cache highlights on the glass so reflections stay sharp over the moving dots.
+    glints = bitmap(photo.width, photo.height);
+    const gc = glints.getContext("2d")!,
+      layer = p.getImageData(0, 0, photo.width, photo.height),
+      rgba = layer.data,
+      stride = 4 * photo.width;
+    for (let k = 0; k < rgba.length; k += 4) {
+      if (!rgba[k + 3]) continue;
+      const light = rgba[k] / 255,
+        edge = Math.max(
+          Math.abs(rgba[k] - (rgba[k - 4] || 0)),
+          Math.abs(rgba[k] - (rgba[k - stride] || 0)),
+        );
+      rgba[k + 3] *= clamp(
+        light ** 4 * 0.93 + smooth(edge / 94) * light * 0.85,
+      );
+    }
+    gc.putImageData(layer, 0, 0);
+    mirror = bitmap(photo.width, Math.min(h * dpr * 0.16, photo.height));
+    const m = mirror.getContext("2d")!;
+    m.save();
+    m.translate(0, photo.height);
+    m.scale(1, -1);
+    m.filter = "blur(" + dpr * 1.7 + "px)";
+    m.drawImage(photo, 0, 0);
+    m.restore();
+    const mask = m.createLinearGradient(0, 0, 0, mirror.height);
+    mask.addColorStop(0, "#ffffff65");
+    mask.addColorStop(0.45, "#ffffff21");
+    mask.addColorStop(1, "#ffffff00");
+    m.fillStyle = mask;
+    m.globalCompositeOperation = "destination-in";
+    m.fillRect(0, 0, mirror.width, mirror.height);
+    const step = Math.max(2.3, cw / 270),
+      s = bitmap(cw / step, ch / step),
+      sc = s.getContext("2d")!;
+    sc.drawImage(photo, 0, 0, s.width, s.height);
+    const px = sc.getImageData(0, 0, s.width, s.height).data;
+    particles = [];
+    for (let j = 0; j < s.height; j++)
+      for (let i = 0; i < s.width; i++) {
+        const k = (j * s.width + i) * 4;
+        if (px[k + 3] < 100) continue;
+        const noise = Math.abs(Math.sin(k * 47.47) * 8392.123) % 1;
+        particles.push([
+          (i + 0.5) / s.width,
+          (j + 0.5) / s.height,
+          px[k] / 255,
+          noise,
+          step,
+        ]);
+      }
+    word = bitmap(w * dpr, h * dpr);
+    const a = word.getContext("2d")!;
+    a.scale(dpr, dpr);
+    const title = (
+      custom || name !== defaultName ? name : "911 GT3 RS"
+    ).toUpperCase();
+    a.font = "810 140px FJWide, sans-serif";
+    const metrics = a.measureText(title);
+    const th = Math.min(h * 0.223, w * 0.159, (w * 118) / metrics.width),
+      tw = Math.min(w * (compact ? 0.89 : 0.69), th * 8.45, 1560);
+    const ty = Math.max(h * 0.075, y - th + ch * 0.105);
+    a.save();
+    a.translate((w - tw) / 2, ty + th);
+    a.transform(
+      tw / metrics.width,
+      0,
+      -0.18,
+      th / metrics.actualBoundingBoxAscent,
+      0,
+      0,
+    );
+    a.fillStyle = "white";
+    a.fillText(title, 0, 0);
+    a.restore();
+    a.globalCompositeOperation = "source-in";
+    const grad = a.createLinearGradient(0, ty, 0, ty + th);
+    grad.addColorStop(0, "#bdbdbd");
+    grad.addColorStop(0.48, "#767676");
+    grad.addColorStop(0.98, "#242424");
+    a.fillStyle = grad;
+    a.fillRect(0, 0, w, h);
+    const tile = bitmap(
+        Math.max(3, Math.min(w / 340, 5)) * dpr,
+        Math.max(3, Math.min(w / 340, 5)) * dpr,
+      ),
+      t = tile.getContext("2d")!;
+    t.fillStyle = "white";
+    t.beginPath();
+    t.arc(tile.width / 2, tile.height / 2, tile.width * 0.39, 0, tau);
+    t.fill();
+    a.setTransform(1, 0, 0, 1, 0, 0);
+    a.globalCompositeOperation = "destination-in";
+    a.fillStyle = a.createPattern(tile, "repeat")!;
+    a.fillRect(0, 0, word.width, word.height);
+    env = bitmap(w * dpr, h * dpr);
+    const g = env.getContext("2d")!;
+    g.scale(dpr, dpr);
+    g.fillStyle = "#030303";
+    g.fillRect(0, 0, w, h);
+    function halo(
+      cx: number,
+      cy: number,
+      rx: number,
+      ry: number,
+      color: string,
+    ) {
+      g.save();
+      g.translate(cx, cy);
+      g.scale(rx, ry);
+      const f = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+      f.addColorStop(0, color);
+      f.addColorStop(1, "#0000");
+      g.fillStyle = f;
+      g.fillRect(-1, -1, 2, 2);
+      g.restore();
+    }
+    halo(w * 0.5, y + ch * 0.56, w * 0.62, h * 0.58, "#4e4e4e");
+    halo(w * 0.5, y + ch * 0.98, cw * 0.73, ch * 0.19, "#626262");
+    halo(w * 0.5, y + ch, cw * 0.52, ch * 0.074, "#000");
+    halo(w * 0.5, y + ch * 0.99, cw * 0.49, ch * 0.046, "#000");
+    if (!custom)
+      for (const f of [0.2, 0.807])
+        halo(x + cw * f, y + ch, cw * 0.125, ch * 0.031, "#000");
+    canvas.setAttribute(
+      "aria-label",
+      name + " dengan gelombang titik monokrom",
+    );
+    draw();
+  }
+  function waves() {
+    const points = Math.min(235, Math.ceil(w / (w < 670 ? 4.2 : 6.6))),
+      n = 43,
+      ox = cursor.x * w,
+      oy = cursor.y * h,
+      reach = Math.min(w * 0.33, 235),
+      freq = phase * 0.64;
+    const base = y + ch * 0.54,
+      amp = Math.min(ch * 0.47, 200),
+      unit = Math.min(1.25, Math.max(0.76, w / 1340));
+    ctx.fillStyle = gradient;
+    for (let i = -2; i <= points + 2; i++) {
+      const u = i / points,
+        side = Math.abs(2 * u - 1),
+        edge = 0.95 + 0.06 * side;
+      const f = u * 8.9 + freq * 0.62,
+        shift = Math.sin(u * 10.5 - freq) * 0.18;
+      for (let j = 0; j < n; j++) {
+        const z = j / (n - 1),
+          warp =
+            Math.sin(f - z * 3.6) +
+            0.39 * Math.cos(u * 16.8 + z * 4.3 - freq * 0.96);
+        let px = w * u + unit * (z - 0.5) * 21 * Math.sin(f + z),
+          py =
+            base +
+            amp *
+              (warp * (0.32 + 0.29 * side * side) +
+                (z - 0.5) * 1.47 +
+                shift +
+                0.13 * Math.cos(7 * z + freq));
+        const dx = px - ox,
+          dy = py - oy,
+          d2 = (dx * dx + dy * dy) / (reach * reach);
+        let hot = 0;
+        if (d2 < 1 && cursor.a > 0) {
+          hot = (1 - d2) ** 2 * cursor.a;
+          py += hot * Math.sin(12 * Math.sqrt(d2) - phase * 3) * 13;
+          px += dx * hot * 0.2;
+        }
+        const fade =
+            smooth((py - y + ch * 0.15) / (ch * 0.52)) *
+            smooth((y + ch - py) / (ch * 0.24)),
+          crest = 0.5 + 0.5 * Math.cos(z * 9 - u * 6 + freq * 1.8);
+        const value =
+          (0.11 + 0.76 * crest * crest + 0.17 * Math.sin(3.14 * z)) *
+          edge *
+          fade *
+          (0.2 + 0.85 * Math.sin(z * Math.PI) ** 0.45);
+        const alpha = clamp(
+          (value * (1 - 0.78 * blend * (1 - side ** 3)) + hot * 0.7) *
+            brightness,
+        );
+        if (alpha < 0.034) continue;
+        const radius =
+          unit *
+          (0.56 + z * 0.59 + crest * 0.35 + hot * 0.6) *
+          (0.83 + 0.2 * side);
+        ctx.globalAlpha = alpha;
+        if (radius < 1.02)
+          ctx.fillRect(
+            px - radius * 0.86,
+            py - radius * 0.86,
+            radius * 1.72,
+            radius * 1.72,
+          );
+        else {
+          ctx.beginPath();
+          ctx.arc(px, py, radius, 0, tau);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  function draw() {
+    if (!ready || !photo) return;
+    const dx = cursor.a * (cursor.x - 0.5) * Math.min(17, w * 0.022);
+    ctx.drawImage(env, 0, 0, w, h);
+    ctx.globalAlpha = 0.96 * smooth(elapsed / 1.05);
+    ctx.drawImage(word, -dx * 0.55, 0, w, h);
+    ctx.globalAlpha = 1;
+    waves();
+    const alpha = smooth((elapsed - 1.35) / 1.22) * (1 - blend);
+    ctx.save();
+    ctx.translate(x + dx, y);
+    if (alpha > 0.005) {
+      ctx.globalAlpha = alpha * (1 - transmission * 0.64);
+      ctx.drawImage(mirror, 0, ch + 1, cw, mirror.height / dpr);
+      ctx.globalAlpha = alpha * (1 - transmission);
+      ctx.drawImage(photo, 0, 0, cw, ch);
+      ctx.globalAlpha = alpha * 4 * transmission * (1 - transmission);
+      ctx.drawImage(glints, 0, 0, cw, ch);
+    }
+    if (alpha < 0.999) {
+      ctx.fillStyle = "#fff";
+      for (const [a, b, l, r, s] of particles) {
+        const q = smooth((elapsed - 0.38 * a - 0.25 * r) / 1.14);
+        const drift = 1 - q;
+        const mx =
+          a * cw +
+          (drift
+            ? drift * ((r - 0.5) * w * 0.64 + Math.sin(phase + r * 39) * 95)
+            : 0);
+        const my =
+          b * ch +
+          (drift
+            ? drift *
+              ((0.5 - b) * ch +
+                Math.sin(10 * a + phase + r * 1.8) * 0.23 * h +
+                (r - 0.5) * h * 0.37)
+            : 0) +
+          blend * 1.3 * Math.sin(phase * 2 + a * 15 + b * 4);
+        const power =
+          (0.16 + 0.86 * l) * (0.89 + 0.11 * Math.sin(24 * a + phase * 2));
+        ctx.globalAlpha = clamp(power * (1 - alpha) * (0.12 + 0.88 * q) * 1.35);
+        const size = s * (0.16 + l * 0.23);
+        ctx.fillRect(mx - size * 0.9, my - size * 0.9, size * 1.8, size * 1.8);
+      }
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+  function resetPointer() {
+    cursor.tx = 0.5;
+    cursor.ty = 0.5;
+    cursor.ta = 0;
+  }
+  canvas.onpointermove = canvas.onpointerdown = (e) => {
+    if (pointerOn && !paused) {
+      const r = canvas.getBoundingClientRect();
+      cursor.tx = (e.clientX - r.left) / w;
+      cursor.ty = (e.clientY - r.top) / h;
+      cursor.ta = 1;
+    }
+  };
+  canvas.onpointerleave = canvas.onpointercancel = resetPointer;
+  canvas.onpointerup = (e) => {
+    if (e.pointerType === "touch") resetPointer();
+  };
+  function frame(now: number) {
+    ticket = 0;
+    if (!ready || paused || document.hidden) return;
+    const delta = Math.min((now - last) / 1000, 0.4);
+    if (delta >= 0.022) {
+      last = now;
+      elapsed += delta;
+      phase += delta * speed;
+      blend +=
+        Math.sign(+dotMode - blend) *
+        Math.min(delta * 1.7, Math.abs(+dotMode - blend));
+      for (const k of ["x", "y", "a"] as const)
+        cursor[k] +=
+          (cursor[("t" + k) as "tx" | "ty" | "ta"] - cursor[k]) *
+          (1 - Math.exp(-delta * 8));
+      draw();
+    }
+    ticket = requestAnimationFrame(frame);
+  }
+  function start() {
+    if (!ticket && !paused && ready && !document.hidden) {
+      last = performance.now();
+      ticket = requestAnimationFrame(frame);
+    }
+  }
+
+  function visibility() {
+    if (document.hidden) {
+      cancelAnimationFrame(ticket);
+      ticket = 0;
+    } else start();
+  }
+  document.addEventListener("visibilitychange", visibility);
+  const observer = new ResizeObserver(setup);
+  hero.src = image || "/obsidian/gt3.png";
+  blend = +dotMode;
+  Promise.all([
+    hero.decode(),
+    document.fonts.load("810 140px FJWide").catch(() => []),
+  ])
+    .then(() => {
+      if (disposed) return;
+      ready = true;
+      setup();
+      observer.observe(canvas);
+      start();
+    })
+    .catch(() => {
+      if (!disposed) onFailure();
+    });
+  return {
+    update(next: Effects, stop: boolean, dots: boolean) {
+      ({ speed, brightness, pointerOn, transmission, left, right } = next);
+      if (!pointerOn) {
+        resetPointer();
+        cursor.a = 0;
+      }
+      if (dotMode !== dots) {
+        elapsed = Math.max(3.4, elapsed);
+        dotMode = dots;
+      }
+      paused = stop;
+      if (paused) blend = +dotMode;
+      if (ready) {
+        colors();
+        draw();
+        start();
+      }
+    },
+    replay() {
+      elapsed = 0;
+      paused = false;
+      blend = 0;
+      dotMode = false;
+      start();
+    },
+    destroy() {
+      disposed = true;
+      ready = false;
+      observer.disconnect();
+      cancelAnimationFrame(ticket);
+      document.removeEventListener("visibilitychange", visibility);
+      canvas.onpointerdown =
+        canvas.onpointermove =
+        canvas.onpointerleave =
+        canvas.onpointercancel =
+        canvas.onpointerup =
+          null;
+    },
+  };
+}

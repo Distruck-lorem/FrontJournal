@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity,
+  House,
   Award,
   BarChart3,
   Bell,
@@ -50,6 +51,7 @@ import type {
 } from "@/types/journal";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { LiquidSelect } from "@/components/ui/LiquidSelect";
+import { Home } from "./home/Home";
 import { DashboardTab } from "./DashboardTab";
 import { CalendarTab } from "./CalendarTab";
 import { TradesTab } from "./TradesTab";
@@ -66,6 +68,7 @@ import { formatUsd } from "./formatters";
 
 export type WorkspaceTab =
   | "dashboard"
+  | "analytics"
   | "calendar"
   | "trades"
   | "prop-hub"
@@ -76,7 +79,8 @@ const TAB_TITLES: Record<
   WorkspaceTab,
   { eyebrow: string; title: string; italicWord: string }
 > = {
-  dashboard: {
+  dashboard: { eyebrow: "FrontJournal", title: "Beranda", italicWord: "" },
+  analytics: {
     eyebrow: "Performance Overview",
     title: "Ringkasan",
     italicWord: "Performa",
@@ -154,8 +158,17 @@ export function JournalApp({
   const [newsSyncing, setNewsSyncing] = useState(false);
   const [newsDrawerOpen, setNewsDrawerOpen] = useState(false);
   const [newsWindowMinutes, setNewsWindowMinutes] = useState<number>(15);
-  const [weeklyBannerDismissed, setWeeklyBannerDismissed] = useState(false);
-  const [browserNotifEnabled, setBrowserNotifEnabled] = useState(false);
+  const [dismissedWeek, setDismissedWeek] = useState<string | null>(null);
+  const [browserNotifEnabled, setBrowserNotifEnabled] = useState(() => {
+    try {
+      return typeof window !== "undefined" && "Notification" in window &&
+        Notification.permission === "granted" &&
+        localStorage.getItem("nq-pulse-browser-notif") === "on";
+    } catch {
+      return false;
+    }
+  });
+  const [loadFailed, setLoadFailed] = useState(false);
 
   // Prop Firm Hub Transactions State
   const [propTransactions, setPropTransactions] = useState<
@@ -188,6 +201,7 @@ export function JournalApp({
       router.push("/auth/sign-in");
       return;
     }
+    if (!res.ok) throw new Error("Gagal memuat data jurnal.");
     const json = (await res.json()) as JournalBootstrapData;
     setData(json);
     setSelectedAccountId((prev) => {
@@ -231,21 +245,14 @@ export function JournalApp({
   }, []);
 
   useEffect(() => {
-    void fetchJournal();
-    void fetchNews();
-    void fetchPropTransactions();
-    try {
-      if (
-        typeof window !== "undefined" &&
-        "Notification" in window &&
-        Notification.permission === "granted" &&
-        localStorage.getItem("nq-pulse-browser-notif") === "on"
-      ) {
-        setBrowserNotifEnabled(true);
-      }
-    } catch {
-      // ignore
-    }
+    // Skip the discarded mount in Strict Mode before starting bootstrap requests.
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      void Promise.all([fetchJournal(), fetchNews(), fetchPropTransactions()])
+        .catch(() => { if (!cancelled) setLoadFailed(true); });
+    });
+    return () => { cancelled = true; };
   }, [fetchJournal, fetchNews, fetchPropTransactions]);
 
   const activeAccounts = useMemo(
@@ -337,7 +344,7 @@ export function JournalApp({
       })),
       initialBal
     );
-  }, [visibleTrades, activeAccount, activeAccounts, mistakeTagSet]);
+  }, [visibleTrades, activeAccount, activeAccounts, activeMainAccounts, mistakeTagSet]);
 
   const rulesEval = useMemo(() => {
     if (!activeAccount) return null;
@@ -376,7 +383,7 @@ export function JournalApp({
   }, [promoteSourceAccount, data]);
 
   const showActivePromoteBanner =
-    (activeTab === "dashboard" || activeTab === "trades") &&
+    (activeTab === "analytics" || activeTab === "trades") &&
     Boolean(activeAccount) &&
     shouldShowPromoteBanner(activeAccount, rulesEval) &&
     !dismissedPromoteIds[activeAccount!.id];
@@ -513,17 +520,16 @@ export function JournalApp({
     [data?.trades, newsEvents, newsWindowMinutes]
   );
 
-  // Check if weekly digest banner was already dismissed for this week
-  useEffect(() => {
+  const weeklyBannerDismissed = useMemo(() => {
+    if (dismissedWeek === newsDigest.weekKey) return true;
     try {
-      const seen = localStorage.getItem(
+      return localStorage.getItem(
         `nq-pulse-weekly-news-seen-${newsDigest.weekKey}`
-      );
-      setWeeklyBannerDismissed(seen === "1");
+      ) === "1";
     } catch {
-      // ignore
+      return false;
     }
-  }, [newsDigest.weekKey]);
+  }, [newsDigest.weekKey, dismissedWeek]);
 
   // Fire browser weekly notification (once/week) + 15m pre-release Red News alerts when enabled
   useEffect(() => {
@@ -652,7 +658,7 @@ export function JournalApp({
   }
 
   function handleDismissWeeklyBanner() {
-    setWeeklyBannerDismissed(true);
+    setDismissedWeek(newsDigest.weekKey);
     try {
       localStorage.setItem(
         `nq-pulse-weekly-news-seen-${newsDigest.weekKey}`,
@@ -694,6 +700,23 @@ export function JournalApp({
   }
 
   if (loading || !data) {
+    if (initialTab === "dashboard" || loadFailed) {
+      return (
+        <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-neutral-950 text-white">
+          {loadFailed ? (
+            <>
+              <p role="alert">Data jurnal belum bisa dimuat.</p>
+              <button className="rounded-xl border px-4 py-2" onClick={() => window.location.reload()}>Coba lagi</button>
+            </>
+          ) : (
+            <>
+              <Loader2 className="h-6 w-6 motion-safe:animate-spin" />
+              <span role="status">Memuat FrontJournal…</span>
+            </>
+          )}
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4">
         <div className="liquid-orb h-14 w-14 flex items-center justify-center">
@@ -712,7 +735,8 @@ export function JournalApp({
     shortLabel: string;
     icon: typeof BarChart3;
   }> = [
-    { id: "dashboard", label: "Dashboard", shortLabel: "Home", icon: BarChart3 },
+    { id: "dashboard", label: "Beranda", shortLabel: "Home", icon: House },
+    { id: "analytics", label: "Analitik", shortLabel: "Analitik", icon: BarChart3 },
     { id: "calendar", label: "Kalender PnL", shortLabel: "Kalender", icon: Calendar },
     { id: "trades", label: "Jurnal & Chart", shortLabel: "Jurnal", icon: ListOrdered },
     { id: "prop-hub", label: "Prop Hub", shortLabel: "Prop", icon: Briefcase },
@@ -725,7 +749,28 @@ export function JournalApp({
   const headerCopy = TAB_TITLES[activeTab];
 
   return (
-    <div className="min-h-screen flex flex-col pb-28 md:pb-16">
+    <div className={activeTab === "dashboard" ? "min-h-screen" : "min-h-screen flex flex-col pb-28 md:pb-16"}>
+      {activeTab === "dashboard" ? (
+        <Home
+          key={data.user.id}
+          userId={data.user.id}
+          accounts={activeAccounts}
+          accountId={selectedAccountId}
+          onAccount={setSelectedAccountId}
+          trades={visibleTrades}
+          navigate={setActiveTab}
+          onReview={() => setReview({ accountId: activeAccount?.id ?? "" })}
+          onNews={() => setNewsDrawerOpen(true)}
+          onTrade={() => {
+            setEditingTrade(null);
+            setDraftPrefill(null);
+            setTradeModalOpen(true);
+          }}
+          onLogout={handleSignOut}
+        />
+      ) : (
+      <>
+
       {/* Top Sculpted Liquid Glass Header */}
       <header className="pt-3.5 sm:pt-5 pb-5 sm:pb-7 relative z-20">
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 space-y-4 sm:space-y-6">
@@ -946,7 +991,7 @@ export function JournalApp({
             {/* Desktop Signature Floating Liquid Dock */}
             <nav
               aria-label="Navigasi Workspace"
-              className="hidden md:inline-flex items-center gap-1 p-1.5 liquid-dock self-start lg:self-auto"
+              className="hidden md:inline-flex max-w-full overflow-x-auto no-scrollbar items-center gap-1 p-1.5 liquid-dock self-start lg:self-auto"
             >
               {navItems.map((tab) => {
                 const Icon = tab.icon;
@@ -955,7 +1000,7 @@ export function JournalApp({
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => setActiveTab(tab.id)}
+                    onClick={() => { setActiveTab(tab.id); window.scrollTo(0, 0); }}
                     className={`px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                       active
                         ? "bg-white text-slate-950 shadow-md"
@@ -1041,7 +1086,7 @@ export function JournalApp({
         {/* No Active Account Empty State */}
         {activeAccounts.length === 0 &&
           data.accounts.length > 0 &&
-          (activeTab === "dashboard" || activeTab === "trades") && (
+          (activeTab === "analytics" || activeTab === "trades") && (
             <div className="liquid-glass p-6 sm:p-7 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
               <div>
                 <h3 className="text-base font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
@@ -1203,7 +1248,7 @@ export function JournalApp({
           </div>
         )}
 
-        {activeTab === "dashboard" && (
+        {activeTab === "analytics" && (
           <DashboardTab
             summary={summary}
             activeAccount={activeAccount}
@@ -1331,7 +1376,7 @@ export function JournalApp({
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => { setActiveTab(tab.id); window.scrollTo(0, 0); }}
               title={tab.label}
               aria-label={tab.label}
               className={`h-10 shrink-0 rounded-full inline-flex items-center justify-center gap-1.5 text-[11px] font-semibold transition-all duration-150 cursor-pointer ${
@@ -1346,6 +1391,8 @@ export function JournalApp({
           );
         })}
       </nav>
+
+      </>)}
 
       {review && (
         <AiReviewDrawer
