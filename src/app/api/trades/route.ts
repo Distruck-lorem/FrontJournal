@@ -1,4 +1,5 @@
 import { saveTaggedTrade } from "@/lib/save-tagged-trade";
+import { takeawaySchema } from "@/lib/takeaway-schema";
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, trades, tradingAccounts } from "@/db";
@@ -16,6 +17,10 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json();
+  const takeaway = takeawaySchema.safeParse(body);
+  if (!takeaway.success) {
+    return NextResponse.json({ error: "Catatan takeaway tidak valid." }, { status: 400 });
+  }
   const accountId = String(body.accountId || "");
   const [account] = await db
     .select()
@@ -100,6 +105,7 @@ export async function POST(request: Request) {
           typeof body.followedPlan === "boolean" ? body.followedPlan : true,
         emotionState: body.emotionState || "Calm",
         notes: body.notes || null,
+        ...takeaway.data,
       })
       .returning();
     return created;

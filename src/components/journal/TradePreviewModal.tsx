@@ -397,6 +397,14 @@ export function TradePreviewModal({
               )}
             </div>
 
+            {trade.importantTakeaway && (
+              <div className="liquid-glass-subtle p-5">
+                <h3 className="text-sm font-semibold fj-net-amount w-fit">Important Takeaways</h3>
+                <p className="mt-2 text-sm whitespace-pre-wrap wrap-anywhere">
+                  {trade.takeawayNote?.trim() || (trade.notes?.trim() ? "Ditandai dengan catatan evaluasi di bawah." : "Trade ini ditandai untuk ditinjau kembali.")}
+                </p>
+              </div>
+            )}
             {/* Trade Notes */}
             <div className="liquid-glass-subtle p-5">
               <div className="text-xs font-bold text-[var(--ink-primary)] mb-1.5">

@@ -4,6 +4,7 @@ import type { ScopeControl } from "@/lib/journal-scope";
 import { useMemo, useState } from "react";
 import {
   BookOpen,
+  Bookmark,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -557,6 +558,7 @@ export function TradesTab({
                                     <div className="flex flex-wrap items-center gap-2">
                                       <span className="text-lg font-extrabold font-mono tracking-tight text-[var(--ink-primary)]">
                                         {t.symbol}
+                                        {t.importantTakeaway && <Bookmark aria-label="Important Takeaways" size={14} className="inline ml-1" fill="currentColor" />}
                                       </span>
                                       <span
                                         className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold border"
@@ -891,6 +893,7 @@ export function TradesTab({
                     <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                       <span className="font-mono font-bold text-sm text-[var(--ink-primary)]">
                         {t.symbol}
+                        {t.importantTakeaway && <Bookmark aria-label="Important Takeaways" size={14} className="inline ml-1" fill="currentColor" />}
                       </span>
                       <span
                         className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border"
@@ -1085,6 +1088,7 @@ export function TradesTab({
                           <div className="flex items-center gap-2">
                             <span className="font-mono font-bold text-[var(--ink-primary)]">
                               {t.symbol}
+                              {t.importantTakeaway && <Bookmark aria-label="Important Takeaways" size={14} className="inline ml-1" fill="currentColor" />}
                             </span>
                             <span
                               className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold border"

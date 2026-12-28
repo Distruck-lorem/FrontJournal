@@ -1,6 +1,7 @@
 "use client";
 
 import { TradeTagPicker } from "./TradeTagPicker";
+import { TakeawayField } from "./TakeawayField";
 import { useMemo, useRef, useState } from "react";
 import { MultiTrade, TradeMode } from "./MultiTrade";
 import {
@@ -58,6 +59,7 @@ interface TradeModalProps {
   playbooks: JournalPlaybook[];
   tags: JournalTag[];
   editingTrade: JournalTrade | null;
+  focusTakeaway?: boolean;
   draftPrefill: DraftTradePrefill | null;
 }
 
@@ -77,6 +79,7 @@ function TradeForm({
   playbooks,
   tags,
   editingTrade,
+  focusTakeaway,
   draftPrefill,
 }: TradeModalProps) {
   const defaultAccId =
@@ -149,6 +152,39 @@ function TradeForm({
     editingTrade?.tagIds ?? [],
   );
   const [notes, setNotes] = useState(editingTrade?.notes ?? "");
+  const [importantTakeaway, setImportant] = useState(
+    editingTrade?.importantTakeaway ?? false,
+  );
+  const [takeawayNote, setTakeawayNote] = useState(
+    editingTrade?.takeawayNote ?? "",
+  );
+  // Preserve the original timestamps, imported fills and broker fees on a
+  // takeaway-only edit, even if the form displays rounded prices or times.
+  const execution = JSON.stringify([
+    accountId,
+    symbol,
+    direction,
+    contracts,
+    entryPrice,
+    exitPrice,
+    slMode,
+    stopLossInput,
+    tpMode,
+    takeProfitInput,
+    commissions,
+    timeTzMode,
+    entryTimeText,
+    exitTimeText,
+    playbookId,
+    checkedRules,
+    setupGrade,
+    followedPlan,
+    emotionState,
+    selectedTagIds,
+    notes,
+    rows,
+  ]);
+  const [originalExecution] = useState(execution);
   const [existingScreenshots, setExistingScreenshots] = useState<
     JournalScreenshot[]
   >(editingTrade?.screenshots ?? []);
@@ -535,7 +571,8 @@ function TradeForm({
     setSaving(true);
 
     try {
-      let resolvedAccountId = createdAccounts.current.get(accountId) ?? accountId;
+      let resolvedAccountId =
+        createdAccounts.current.get(accountId) ?? accountId;
       if (
         resolvedAccountId === AUTO_PAPER_DEMO_ID ||
         resolvedAccountId === AUTO_HINDSIGHT_ID
@@ -566,7 +603,12 @@ function TradeForm({
 
       const cleanExit = sanitizePriceInput(exitPrice);
       const cleanComm = sanitizePriceInput(commissions);
+      const takeaway = {
+        importantTakeaway,
+        takeawayNote: takeawayNote.trim() || null,
+      };
       const shared = {
+        ...takeaway,
         accountId: resolvedAccountId,
         symbol,
         direction,
@@ -612,7 +654,9 @@ function TradeForm({
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(
+          editingTrade && execution === originalExecution ? takeaway : payload,
+        ),
       });
 
       const data = await res.json();
@@ -1403,6 +1447,15 @@ function TradeForm({
                 />
               </div>
             )}
+
+            <TakeawayField
+              focus={focusTakeaway}
+              enabled={importantTakeaway}
+              toggle={setImportant}
+              note={takeawayNote}
+              change={setTakeawayNote}
+              shared={multi && !netEdit}
+            />
 
             {/* Neon Object Storage Screenshots */}
             <div className="liquid-glass-subtle p-5 space-y-3">

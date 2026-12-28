@@ -210,6 +210,8 @@
   height: 19px;
 }
 .fj-obsidian #menu {
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
   position: absolute;
   right: 0;
   top: 46px;
@@ -218,7 +220,7 @@
   border: 1px solid #333;
   box-shadow: 0 12px 40px #000;
   border-radius: 15px;
-  min-width: 180px;
+  min-width: 218px;
 }
 .fj-obsidian #menu button {
   width: 100%;

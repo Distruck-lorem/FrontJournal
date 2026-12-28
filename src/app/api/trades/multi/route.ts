@@ -8,8 +8,10 @@ import { INSTRUMENT_SPECS } from "@/lib/futures-specs";
 import { MAX_MULTI_TRADES } from "@/lib/multi-trade";
 import { centsSchema, netFields } from "@/lib/net-trade-record";
 import { saveTaggedTrade } from "@/lib/save-tagged-trade";
+import { takeawaySchema } from "@/lib/takeaway-schema";
 
 const schema = z.object({
+  ...takeawaySchema.shape,
   requestId: z.uuid(),
   accountId: z.uuid(),
   symbol: z.string().refine((s) => Object.hasOwn(INSTRUMENT_SPECS, s)),
@@ -110,6 +112,8 @@ export async function POST(request: Request) {
         t.entryTime.getTime() === rows[i].entryTime.getTime() &&
         Number(t.netPnl) === Number(rows[i].netPnl) &&
         t.notes === shared.notes &&
+        t.importantTakeaway === (shared.importantTakeaway ?? false) &&
+        t.takeawayNote === (shared.takeawayNote ?? null) &&
         t.playbookId === playbookId,
     )
   )

@@ -8,6 +8,7 @@ import {
   BarChart3,
   Bell,
   BellRing,
+  Bookmark,
   Brain,
   Briefcase,
   Calendar,
@@ -61,6 +62,7 @@ import { PlaybooksPsychologyTab } from "./PlaybooksPsychologyTab";
 import { ImportAccountsTab } from "./ImportAccountsTab";
 import { TradeModal } from "./TradeModal";
 import { TradePreviewModal } from "./TradePreviewModal";
+import { TakeawaysTab } from "./TakeawaysTab";
 import { AccountRulesModal } from "./AccountRulesModal";
 import { PromoteToFundedModal } from "./PromoteToFundedModal";
 import { WeeklyNewsDrawer } from "./WeeklyNewsDrawer";
@@ -72,6 +74,7 @@ export type WorkspaceTab =
   | "analytics"
   | "calendar"
   | "trades"
+  | "takeaways"
   | "prop-hub"
   | "playbooks"
   | "import";
@@ -90,6 +93,7 @@ const TAB_TITLES: Record<WorkspaceTab, { title: string; suffix: string }> = {
     title: "Jurnal &",
     suffix: "Chart Setup",
   },
+  takeaways: { title: "Important", suffix: "Takeaways" },
   "prop-hub": {
     title: "Prop Firm",
     suffix: "Hub",
@@ -758,6 +762,7 @@ function Workspace({
       icon: Calendar,
     },
     { id: "trades", label: "Jurnal", shortLabel: "Jurnal", icon: ListOrdered },
+    { id: "takeaways", label: "Takeaways", shortLabel: "Takeaways", icon: Bookmark },
     { id: "prop-hub", label: "Prop Hub", shortLabel: "Prop", icon: Briefcase },
     { id: "playbooks", label: "Playbook", shortLabel: "Playbook", icon: Brain },
     {
@@ -1247,6 +1252,20 @@ function Workspace({
               />
             )}
 
+            {activeTab === "takeaways" && (
+              <TakeawaysTab
+                trades={visibleTrades}
+                accounts={data.accounts}
+                playbooks={data.playbooks}
+                onJournal={() => switchTab("trades")}
+                onPreview={setPreviewTrade}
+                onEdit={(trade) => {
+                  setEditingTrade(trade);
+                  setTradeModalOpen(true);
+                }}
+              />
+            )}
+
             {activeTab === "trades" && (
               <TradesTab
                 trades={visibleTrades}
@@ -1413,6 +1432,7 @@ function Workspace({
           await fetchJournal();
         }}
         accounts={tradeModalAccounts}
+        focusTakeaway={activeTab === "takeaways" && !!editingTrade}
         activeAccountId={activeAccount?.id ?? "ALL"}
         playbooks={data.playbooks}
         tags={data.tags}

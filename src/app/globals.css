@@ -631,10 +631,10 @@ a.liquid-cta:hover {
 .fj-tabs button svg {
   stroke-width: 1.6;
 }
-.fj-tabs button:nth-child(5) {
+.fj-tabs button:nth-child(6) {
   margin-top: 20px;
 }
-.fj-tabs button:nth-child(5):before {
+.fj-tabs button:nth-child(6):before {
   content: "";
   position: absolute;
   top: -13px;
@@ -1124,6 +1124,11 @@ a.liquid-cta:hover {
   .fj-trade svg {
     width: 20px;
     height: 20px;
+  }
+}
+@media (min-width: 371px) and (max-width: 415px) {
+  .fj-workspace .liquid-dock button {
+    padding-inline: 8px;
   }
 }
 @media (max-width: 370px) {

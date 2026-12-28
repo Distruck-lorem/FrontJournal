@@ -106,6 +106,8 @@ export const trades = pgTable(
     followedPlan: boolean("followed_plan").notNull().default(true),
     emotionState: text("emotion_state").default("Calm"),
     notes: text("notes"),
+    importantTakeaway: boolean("important_takeaway").notNull().default(false),
+    takeawayNote: text("takeaway_note"),
     externalHash: text("external_hash"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },

@@ -1,4 +1,5 @@
 import { saveTaggedTrade } from "@/lib/save-tagged-trade";
+import { takeawaySchema } from "@/lib/takeaway-schema";
 import { centsSchema, isNetRecord, netFields } from "@/lib/net-trade-record";
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
@@ -36,6 +37,16 @@ export async function PATCH(
   }
 
   const body = await request.json();
+  const takeaway = takeawaySchema.safeParse(body);
+  if (!takeaway.success) {
+    return NextResponse.json({ error: "Catatan takeaway tidak valid." }, { status: 400 });
+  }
+  // Bookmarking an old execution should never recalculate its fees or prices.
+  if (Object.keys(takeaway.data).length && Object.keys(body).every(key => Object.hasOwn(takeaway.data, key))) {
+    const [trade] = await db.update(trades).set(takeaway.data)
+      .where(and(eq(trades.id, id), eq(trades.userId, user.id))).returning();
+    return NextResponse.json({ trade });
+  }
   const targetAccountId = body.accountId
     ? String(body.accountId)
     : existing.accountId;
@@ -157,6 +168,7 @@ export async function PATCH(
             : existing.followedPlan,
         emotionState: body.emotionState ?? existing.emotionState,
         notes: body.notes !== undefined ? body.notes : existing.notes,
+        ...takeaway.data,
       })
       .where(and(eq(trades.id, id), eq(trades.userId, user.id)))
       .returning();

@@ -78,6 +78,9 @@ export interface JournalTrade {
   followedPlan: boolean;
   emotionState: string | null;
   notes: string | null;
+  importantTakeaway?: boolean;
+  takeawayNote?: string | null;
+  externalHash?: string | null;
   tagIds: string[];
   screenshots: JournalScreenshot[];
 }
