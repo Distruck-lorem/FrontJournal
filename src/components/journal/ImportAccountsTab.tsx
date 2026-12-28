@@ -30,7 +30,7 @@ import { LiquidSelect } from "@/components/ui/LiquidSelect";
 interface ImportAccountsTabProps {
   accounts: JournalAccount[];
   activeAccountId: string;
-  onRefresh: () => Promise<void>;
+  onRefresh: (accountId?: string) => Promise<void>;
   onCreateAccount: () => void;
   onEditAccount: (acc: JournalAccount) => void;
 }
@@ -159,7 +159,7 @@ export function ImportAccountsTab({
         `Berhasil mengimpor ${data.importedCount} transaksi baru (${data.skippedDuplicateCount} duplikat dilewati otomatis).`,
       );
       setCsvText("");
-      await onRefresh();
+      await onRefresh(resolvedAccountId);
     } catch (err) {
       setImportFeedback(
         err instanceof Error ? err.message : "Gagal mengimpor CSV",

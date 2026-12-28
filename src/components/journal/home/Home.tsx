@@ -43,8 +43,8 @@ import {
   Sparkles,
   Bell,
 } from "lucide-react";
-import type { JournalAccount, JournalTrade } from "@/types/journal";
-import { isPracticeAccount } from "@/lib/prop-hub";
+import type { JournalTrade } from "@/types/journal";
+import type { ScopeControl } from "@/lib/journal-scope";
 import type { WorkspaceTab } from "../JournalApp";
 import { homeStats, nyDay, type Days } from "./metrics";
 import {
@@ -58,7 +58,7 @@ import "./home.css";
 interface Props {
   onIntro: () => void;
   userId: string;
-  accounts: JournalAccount[];
+  accountOptions: ScopeControl["accountOptions"];
   accountId: string;
   trades: JournalTrade[];
   onAccount: (id: string) => void;
@@ -220,7 +220,7 @@ function Spark({
 export function Home({
   onIntro,
   userId,
-  accounts,
+  accountOptions,
   accountId,
   trades,
   onAccount,
@@ -251,16 +251,9 @@ export function Home({
     () => homeStats(trades, days, today),
     [trades, days, today],
   );
-  const selected = accounts.find((a) => a.id === accountId);
-  const aggregate =
-    accounts.length === 0
-      ? "Tidak ada akun aktif"
-      : accounts.some((a) => !isPracticeAccount(a))
-        ? "Semua akun utama"
-        : "Semua akun latihan";
-  const account = selected
-    ? selected.name + (isPracticeAccount(selected) ? " · Latihan" : "")
-    : aggregate;
+  const account =
+    accountOptions.find((o) => o.value === accountId)?.label ??
+    "Belum ada akun";
   const progress = (100 * item.saved) / item.goal;
   function save(field: string, value: unknown) {
     try {
@@ -683,18 +676,16 @@ export function Home({
                 value={accountId}
                 onChange={(e) => onAccount(e.target.value)}
               >
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                    {isPracticeAccount(a) ? " · Latihan" : ""}
+                {accountOptions.map((a) => (
+                  <option key={a.value} value={a.value}>
+                    {a.label}
                   </option>
                 ))}
-                <option value="ALL">{aggregate}</option>
               </select>
             </label>
             <p className="note">
-              Berdasarkan tanggal entry di New York. Akun arsip dan breached
-              bisa dilihat di Jurnal.
+              Tanggal mengikuti waktu New York. Pilihan akun berlaku juga di
+              Analitik, Jurnal, Kalender dan Playbook.
             </p>
             {([7, 30, 90, "all"] as const).map((d) => (
               <button

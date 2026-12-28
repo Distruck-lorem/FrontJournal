@@ -45,7 +45,7 @@ import { formatPoints, formatR, formatUsd } from "./formatters";
 interface TradeModalProps {
   open: boolean;
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: (accountId?: string) => Promise<void>;
   accounts: JournalAccount[];
   activeAccountId: string;
   playbooks: JournalPlaybook[];
@@ -545,7 +545,7 @@ function TradeForm({
         }
       }
 
-      await onSaved();
+      await onSaved(resolvedAccountId);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Terjadi kesalahan");

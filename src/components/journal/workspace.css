@@ -1,0 +1,209 @@
+.fj-workspace {
+  --ink-secondary: #ccc;
+  --ink-muted: #aaa;
+}
+[data-theme="light"] .fj-workspace {
+  --ink-secondary: #424242;
+  --ink-muted: #595959;
+}
+.fj-time {
+  font-variant-numeric: tabular-nums;
+}
+.fj-history {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 10px 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  font-size: 12px;
+  background: repeating-linear-gradient(
+    120deg,
+    rgb(var(--tone) / 0.03) 0 1px,
+    transparent 1px 7px
+  );
+}
+.fj-history span {
+  font-weight: 650;
+}
+.fj-history p {
+  flex: 1 1 280px;
+  color: var(--ink-secondary);
+}
+.fj-history button {
+  font-weight: 600;
+  padding: 5px 0;
+}
+.fj-strategy {
+  padding: clamp(16px, 2.2vw, 28px);
+  overflow-wrap: anywhere;
+}
+.fj-strategy header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.fj-strategy header > .liquid-glass-subtle {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+.fj-strategy h2 {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  font-weight: 660;
+}
+.fj-strategy p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+.fj-strategy > p {
+  margin: 12px 0;
+}
+.fj-strategy .fj-picks {
+  display: flex;
+  gap: clamp(10px, 1.75vw, 24px);
+  margin-bottom: 16px;
+}
+.fj-strategy .fj-picks button {
+  font-size: clamp(11px, 1.1vw, 14px);
+}
+.fj-strategy :is(.liquid-cta, .liquid-pill) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 14px;
+}
+.fj-strategy label {
+  display: block;
+  font-weight: 560;
+  font-size: 13px;
+}
+.fj-strategy .liquid-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+  padding: 10px 12px;
+  font-weight: 420;
+  font-size: 13px;
+  line-height: 1.6;
+  border-radius: 12px;
+}
+.fj-search {
+  position: relative;
+}
+.fj-search svg {
+  position: absolute;
+  left: 14px;
+  top: 13px;
+  color: var(--ink-muted);
+}
+.fj-search .liquid-input {
+  padding-left: 38px;
+}
+.fj-setup {
+  margin-top: 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: rgb(var(--tone) / 0.035);
+  transition: border-color 0.18s;
+}
+.fj-setup:hover,
+.fj-setup[open] {
+  border-color: rgb(var(--tone) / 0.38);
+}
+.fj-setup summary {
+  padding: 16px;
+  list-style: none;
+  cursor: pointer;
+  border-radius: inherit;
+}
+.fj-setup summary::-webkit-details-marker {
+  display: none;
+}
+.fj-setup summary strong {
+  flex: 1;
+  font-size: 14px;
+  letter-spacing: -0.015em;
+  font-weight: 620;
+}
+.fj-setup summary small {
+  color: var(--ink-secondary);
+  font: 500 11px var(--font-mono, monospace);
+}
+.fj-setup summary svg {
+  flex-shrink: 0;
+  transition: transform 0.2s;
+}
+.fj-setup[open] summary svg {
+  transform: rotate(180deg);
+}
+.fj-setup summary p {
+  margin-top: 7px;
+}
+.fj-performance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  margin-top: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.fj-performance b {
+  margin-left: auto;
+  color: var(--ink-primary);
+}
+.fj-ruleset {
+  border-top: 1px solid var(--glass-border);
+  padding: 16px;
+  font-size: 13px;
+  line-height: 1.65;
+  animation: fj-in 0.22s var(--ease-out-fj);
+}
+.fj-ruleset ol {
+  list-style: decimal-leading-zero;
+  padding-left: 24px;
+  margin-bottom: 14px;
+}
+.fj-ruleset li {
+  padding-left: 4px;
+  margin-top: 6px;
+}
+.fj-ruleset li::marker {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+@media (max-width: 400px) {
+  .fj-strategy .fj-picks {
+    gap: 8px;
+    justify-content: space-between;
+  }
+  .fj-strategy .fj-picks button {
+    white-space: normal;
+  }
+  .fj-setup summary {
+    padding: 12px;
+  }
+  .fj-setup summary strong {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fj-ruleset {
+    animation: none;
+  }
+  .fj-setup summary svg {
+    transition: none;
+  }
+}

@@ -36,7 +36,6 @@ import {
   type EconomicNewsItem,
 } from "@/lib/economic-news";
 import {
-  getAccountBadgeMeta,
   isPracticeAccount,
   isRetiredLifecycle,
   type PropFirmTransactionItem,
@@ -51,6 +50,8 @@ import type {
 import { Wordmark, JournalIntro, SignalWave } from "../FrontMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { LiquidSelect } from "@/components/ui/LiquidSelect";
+import "./workspace.css";
+import { journalScopes } from "@/lib/journal-scope";
 import { Home } from "./home/Home";
 import { DashboardTab } from "./DashboardTab";
 import { CalendarTab } from "./CalendarTab";
@@ -120,6 +121,32 @@ export function JournalApp({
   );
 }
 
+function NewYorkClock() {
+  const [now, setNow] = useState<Date | null>(null);
+  const format = useMemo(
+    () =>
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/New_York",
+        hourCycle: "h23",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      }),
+    [],
+  );
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className="fj-time">
+      <Clock size={13} /> NY {now ? format.format(now) : "–"} ET <i />{" "}
+      {now && classifyNySession(now).replace("_", " ")}
+    </div>
+  );
+}
 function Workspace({
   onIntro,
   initialTab = "dashboard",
@@ -130,12 +157,9 @@ function Workspace({
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
   const [data, setData] = useState<JournalBootstrapData | null>(null);
-  const [selectedAccountId, setSelectedAccountId] = useState<string>("");
+  const [choice, setSelectedAccountId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [loadingSample, setLoadingSample] = useState(false);
-
-  const [nyClock, setNyClock] = useState<string>("");
-  const [nySessionNow, setNySessionNow] = useState<string>("");
 
   const [tradeModalOpen, setTradeModalOpen] = useState(false);
   const [editingTrade, setEditingTrade] = useState<JournalTrade | null>(null);
@@ -188,24 +212,6 @@ function Workspace({
     PropFirmTransactionItem[]
   >([]);
 
-  useEffect(() => {
-    const updateClock = () => {
-      const now = new Date();
-      const fmt = new Intl.DateTimeFormat("en-US", {
-        timeZone: "America/New_York",
-        hour12: false,
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-      }).format(now);
-      setNyClock(fmt);
-      setNySessionNow(classifyNySession(now).replace("_", " "));
-    };
-    updateClock();
-    const timer = setInterval(updateClock, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
   const fetchJournal = useCallback(async () => {
     const res = await fetch("/api/journal/bootstrap", {
       cache: "no-store",
@@ -217,17 +223,6 @@ function Workspace({
     if (!res.ok) throw new Error("Gagal memuat data jurnal.");
     const json = (await res.json()) as JournalBootstrapData;
     setData(json);
-    setSelectedAccountId((prev) => {
-      // Breached / archived accounts are retired from the active workspace
-      const active = json.accounts.filter(
-        (a) => !isRetiredLifecycle(a.lifecycleStatus),
-      );
-      if (prev && (prev === "ALL" || active.some((a) => a.id === prev))) {
-        return prev;
-      }
-      const preferred = active.find((a) => !isPracticeAccount(a)) ?? active[0];
-      return preferred?.id ?? "ALL";
-    });
     setLoading(false);
   }, [router]);
 
@@ -275,55 +270,47 @@ function Workspace({
     };
   }, [fetchJournal, fetchNews, fetchPropTransactions]);
 
-  const activeAccounts = useMemo(
-    () =>
-      data
-        ? data.accounts.filter((a) => !isRetiredLifecycle(a.lifecycleStatus))
-        : [],
+  const scopes = useMemo(
+    () => journalScopes(data?.accounts ?? [], data?.trades ?? []),
     [data],
   );
-
-  const activeMainAccounts = useMemo(
-    () => activeAccounts.filter((a) => !isPracticeAccount(a)),
-    [activeAccounts],
+  const selectedAccountId = scopes.pools.has(choice)
+    ? choice
+    : scopes.initialId;
+  const activeAccounts = scopes.active;
+  const pool = scopes.pools.get(selectedAccountId);
+  const selectedAccount = data?.accounts.find(
+    (a) => a.id === selectedAccountId,
   );
-
-  const activeAccount = useMemo(() => {
-    if (!data) return null;
-    if (selectedAccountId === "ALL") return null;
-    return (
-      activeAccounts.find((a) => a.id === selectedAccountId) ??
-      activeAccounts[0] ??
-      null
-    );
-  }, [data, selectedAccountId, activeAccounts]);
-
-  // Workspace (Dashboard, Jurnal, Playbook) only shows active accounts.
-  // When "ALL" is selected, aggregate main Real/Prop accounts so Paper/Hindsight never inflates real PnL.
+  const activeAccount =
+    activeAccounts.find((a) => a.id === selectedAccountId) ?? null;
+  const historyView = pool?.some((a) => isRetiredLifecycle(a.lifecycleStatus));
   const visibleTrades = useMemo(() => {
-    if (!data) return [];
-    if (activeAccount) {
-      return data.trades.filter((t) => t.accountId === activeAccount.id);
-    }
-    const pool =
-      activeMainAccounts.length > 0 ? activeMainAccounts : activeAccounts;
-    const activeIds = new Set(pool.map((a) => a.id));
-    return data.trades.filter((t) => activeIds.has(t.accountId));
-  }, [data, activeAccount, activeAccounts, activeMainAccounts]);
-
+    const ids = new Set(pool?.map((a) => a.id));
+    return data?.trades.filter((t) => ids.has(t.accountId)) ?? [];
+  }, [data, pool]);
+  const scopeControl = {
+    selectedAccountId,
+    onAccount: setSelectedAccountId,
+    accountOptions: scopes.options,
+  };
   const breachInfoByAccount = useMemo(() => {
     const map: Record<string, BreachEventInfo> = {};
     if (!data) return map;
+    const grouped = new Map<string, JournalTrade[]>();
+    for (const t of data.trades) {
+      const list = grouped.get(t.accountId);
+      if (list) list.push(t);
+      else grouped.set(t.accountId, [t]);
+    }
     for (const acc of data.accounts) {
       if (isPracticeAccount(acc)) continue;
-      const accTrades = data.trades
-        .filter((t) => t.accountId === acc.id)
-        .map((t) => ({
-          entryTime: t.entryTime,
-          exitTime: t.exitTime,
-          status: t.status,
-          netPnl: t.netPnl,
-        }));
+      const accTrades = (grouped.get(acc.id) ?? []).map((t) => ({
+        entryTime: t.entryTime,
+        exitTime: t.exitTime,
+        status: t.status,
+        netPnl: t.netPnl,
+      }));
       const info = detectBreachEvent(accTrades, acc.initialBalance, acc.rules, {
         assumeBreached: acc.lifecycleStatus === "BREACHED",
       });
@@ -340,12 +327,8 @@ function Workspace({
   }, [data]);
 
   const summary = useMemo(() => {
-    const pool =
-      activeMainAccounts.length > 0 ? activeMainAccounts : activeAccounts;
-    const initialBal = activeAccount
-      ? activeAccount.initialBalance
-      : pool.reduce((acc, a) => acc + a.initialBalance, 0);
-
+    const initialBal =
+      pool?.reduce((total, a) => total + a.initialBalance, 0) ?? 0;
     return computeAnalyticsSummary(
       visibleTrades.map((t) => ({
         id: t.id,
@@ -364,13 +347,7 @@ function Workspace({
       })),
       initialBal,
     );
-  }, [
-    visibleTrades,
-    activeAccount,
-    activeAccounts,
-    activeMainAccounts,
-    mistakeTagSet,
-  ]);
+  }, [visibleTrades, pool, mistakeTagSet]);
 
   const rulesEval = useMemo(() => {
     if (!activeAccount) return null;
@@ -531,20 +508,17 @@ function Workspace({
     [visibleTrades, newsEvents, newsWindowMinutes],
   );
 
-  const allTradeNewsMatches = useMemo(
-    () =>
-      computeNewsLeakageSummary(
-        (data?.trades ?? []).map((t) => ({
-          id: t.id,
-          entryTime: t.entryTime,
-          status: t.status,
-          netPnl: t.netPnl,
-        })),
-        newsEvents,
-        newsWindowMinutes,
-      ).tradeMatches,
-    [data?.trades, newsEvents, newsWindowMinutes],
-  );
+  const allTradeNewsMatches = useMemo(() => {
+    // An AI review can open a trade outside the workspace selection.
+    if (!previewTrade || pool?.some((a) => a.id === previewTrade.accountId)) {
+      return newsLeakage.tradeMatches;
+    }
+    return computeNewsLeakageSummary(
+      [previewTrade],
+      newsEvents,
+      newsWindowMinutes,
+    ).tradeMatches;
+  }, [previewTrade, pool, newsLeakage, newsEvents, newsWindowMinutes]);
 
   const weeklyBannerDismissed = useMemo(() => {
     if (dismissedWeek === newsDigest.weekKey) return true;
@@ -699,16 +673,14 @@ function Workspace({
   }
 
   async function handleLoadSample() {
+    if (!activeAccount) return;
     setLoadingSample(true);
     try {
       await fetch("/api/journal/bootstrap", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          accountId:
-            selectedAccountId !== "ALL"
-              ? selectedAccountId
-              : data?.accounts[0]?.id,
+          accountId: activeAccount.id,
         }),
       });
       await fetchJournal();
@@ -813,12 +785,12 @@ function Workspace({
           key={data.user.id}
           onIntro={onIntro}
           userId={data.user.id}
-          accounts={activeAccounts}
+          accountOptions={scopes.options}
           accountId={selectedAccountId}
           onAccount={setSelectedAccountId}
           trades={visibleTrades}
           navigate={switchTab}
-          onReview={() => setReview({ accountId: activeAccount?.id ?? "" })}
+          onReview={() => setReview({ accountId: selectedAccount?.id ?? "" })}
           onNews={() => setNewsDrawerOpen(true)}
           onTrade={() => {
             setEditingTrade(null);
@@ -846,29 +818,7 @@ function Workspace({
                   className="fj-account"
                   triggerClassName="liquid-pill h-10 px-3 text-xs font-medium"
                   menuMinWidth={220}
-                  options={[
-                    ...activeAccounts.map((acc) => ({
-                      value: acc.id,
-                      label: acc.name,
-                      sublabel: isPracticeAccount(acc)
-                        ? getAccountBadgeMeta(acc).label
-                        : acc.firmName || undefined,
-                    })),
-                    ...(activeAccounts.length !== 1 ||
-                    selectedAccountId === "ALL"
-                      ? [
-                          {
-                            value: "ALL",
-                            label: !activeAccounts.length
-                              ? "Tidak Ada Akun Aktif"
-                              : activeAccounts.some(isPracticeAccount) &&
-                                  activeMainAccounts.length > 0
-                                ? "Semua Akun Utama (Non-Sim)"
-                                : "Semua Akun Aktif",
-                          },
-                        ]
-                      : []),
-                  ]}
+                  options={scopes.options}
                 />
                 {activeAccount && (
                   <button
@@ -945,9 +895,7 @@ function Workspace({
           <div className="fj-wrap fj-section">
             <SignalWave />
             <div className="fj-heading" key={activeTab}>
-              <div className="fj-time">
-                <Clock size={13} /> NY {nyClock} ET <i /> {nySessionNow}
-              </div>
+              <NewYorkClock />
               <h1>
                 {headerCopy.title} <span>{headerCopy.suffix}</span>
               </h1>
@@ -958,7 +906,7 @@ function Workspace({
                 className="liquid-pill fj-review"
                 aria-label="AI Review"
                 onClick={() =>
-                  setReview({ accountId: activeAccount?.id ?? "" })
+                  setReview({ accountId: selectedAccount?.id ?? "" })
                 }
               >
                 <Sparkles size={16} />
@@ -983,6 +931,32 @@ function Workspace({
             key={activeTab}
             className="fj-wrap fj-content space-y-4 sm:space-y-5"
           >
+            {historyView && activeTab !== "prop-hub" && (
+              <div className="fj-history">
+                <span>Riwayat akun</span>
+                <p>
+                  {pool?.length === 1
+                    ? "Kamu melihat akun lama."
+                    : "Ringkasan mencakup akun lama."}{" "}
+                  Trade baru dan impor hanya untuk akun aktif.
+                </p>
+                {activeAccounts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedAccountId(
+                        (
+                          activeAccounts.find((a) => !isPracticeAccount(a)) ??
+                          activeAccounts[0]
+                        ).id,
+                      )
+                    }
+                  >
+                    Ke akun aktif ↗
+                  </button>
+                )}
+              </div>
+            )}
             {/* Auto-Breach Notice Banner */}
             {breachNotices.map((notice) => (
               <div
@@ -1245,15 +1219,17 @@ function Workspace({
                   setTradeModalOpen(true);
                 }}
                 onLoadSample={() => void handleLoadSample()}
-                loadingSample={loadingSample}
+                loadingSample={loadingSample || !activeAccount}
               />
             )}
 
             {activeTab === "calendar" && (
               <CalendarTab
                 key={calendarFocusDate ?? "month"}
-                trades={data.trades}
-                accounts={data.accounts}
+                trades={visibleTrades}
+                accounts={pool ?? []}
+                {...scopeControl}
+                dailyCalendar={summary.dailyCalendar}
                 breachInfoByAccount={breachInfoByAccount}
                 focusDate={calendarFocusDate}
                 eventsByNyDate={newsDigest.eventsByNyDate}
@@ -1265,9 +1241,9 @@ function Workspace({
 
             {activeTab === "trades" && (
               <TradesTab
-                trades={data.trades}
+                trades={visibleTrades}
                 accounts={data.accounts}
-                selectedAccountId={selectedAccountId}
+                {...scopeControl}
                 playbooks={data.playbooks}
                 tags={data.tags}
                 tradeNewsMatches={allTradeNewsMatches}
@@ -1315,8 +1291,11 @@ function Workspace({
             {activeTab === "import" && (
               <ImportAccountsTab
                 accounts={data.accounts}
-                activeAccountId={selectedAccountId}
-                onRefresh={fetchJournal}
+                activeAccountId={activeAccount?.id ?? "ALL"}
+                onRefresh={async (id) => {
+                  if (id) setSelectedAccountId(id);
+                  await fetchJournal();
+                }}
                 onCreateAccount={() => {
                   setEditingAccount(null);
                   setAccountModalOpen(true);
@@ -1414,7 +1393,10 @@ function Workspace({
       <TradeModal
         open={tradeModalOpen}
         onClose={() => setTradeModalOpen(false)}
-        onSaved={fetchJournal}
+        onSaved={async (id) => {
+          if (id && !editingTrade) setSelectedAccountId(id);
+          await fetchJournal();
+        }}
         accounts={tradeModalAccounts}
         activeAccountId={activeAccount?.id ?? "ALL"}
         playbooks={data.playbooks}

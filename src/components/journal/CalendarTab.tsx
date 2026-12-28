@@ -1,4 +1,5 @@
 "use client";
+import type { ScopeControl } from "@/lib/journal-scope";
 
 import { useMemo, useRef, useState } from "react";
 import {
@@ -12,7 +13,7 @@ import {
 } from "lucide-react";
 import type { BreachEventInfo } from "@/lib/account-rules";
 import type { EconomicNewsItem } from "@/lib/economic-news";
-import { computeAnalyticsSummary } from "@/lib/futures-math";
+import type { AnalyticsSummary } from "@/lib/futures-math";
 import {
   getAccountBadgeMeta,
   isPracticeAccount,
@@ -23,8 +24,9 @@ import type { JournalAccount, JournalTrade } from "@/types/journal";
 import { LiquidSelect } from "@/components/ui/LiquidSelect";
 import { formatNyTime, formatPoints, formatR, formatUsd } from "./formatters";
 
-interface CalendarTabProps {
+interface CalendarTabProps extends ScopeControl {
   trades: JournalTrade[];
+  dailyCalendar: AnalyticsSummary["dailyCalendar"];
   accounts: JournalAccount[];
   breachInfoByAccount: Record<string, BreachEventInfo>;
   eventsByNyDate: Record<string, EconomicNewsItem[]>;
@@ -123,7 +125,11 @@ function formatCompactMobileUsd(value: number): string {
 }
 
 export function CalendarTab({
-  trades,
+  trades: filteredTrades,
+  dailyCalendar,
+  selectedAccountId: accountFilter,
+  onAccount: setAccountFilter,
+  accountOptions,
   accounts,
   breachInfoByAccount,
   eventsByNyDate,
@@ -142,7 +148,6 @@ export function CalendarTab({
     focusDate ?? null,
   );
   const [showWeekends, setShowWeekends] = useState(false);
-  const [accountFilter, setAccountFilter] = useState<string>("ALL");
   function inspectDate(date: string | null) {
     setSelectedDateStr(date);
     if (window.matchMedia("(max-width:1279px)").matches)
@@ -178,48 +183,6 @@ export function CalendarTab({
     return map;
   }, [accounts]);
 
-  const hasMainAccounts = useMemo(
-    () => accounts.some((a) => !isPracticeAccount(a)),
-    [accounts],
-  );
-  const hasPracticeAccounts = useMemo(
-    () => accounts.some((a) => isPracticeAccount(a)),
-    [accounts],
-  );
-
-  const filteredTrades = useMemo(() => {
-    if (accountFilter === "ALL_WITH_SIM") return trades;
-    if (accountFilter === "ALL") {
-      if (!hasMainAccounts) return trades;
-      return trades.filter((t) => !accountMeta.get(t.accountId)?.isPractice);
-    }
-    return trades.filter((t) => t.accountId === accountFilter);
-  }, [trades, accountFilter, hasMainAccounts, accountMeta]);
-
-  // Overall performance across every account (incl. breached / archived)
-  const summary = useMemo(
-    () =>
-      computeAnalyticsSummary(
-        filteredTrades.map((t) => ({
-          id: t.id,
-          symbol: t.symbol,
-          direction: t.direction,
-          status: t.status,
-          entryTime: t.entryTime,
-          nySession: t.nySession,
-          netPnl: t.netPnl,
-          grossPnl: t.grossPnl,
-          commissions: t.commissions,
-          rMultiple: t.rMultiple,
-          followedPlan: t.followedPlan,
-          emotionState: t.emotionState,
-          hasMistakeTag: false,
-        })),
-        0,
-      ),
-    [filteredTrades],
-  );
-
   // Per-day per-account breakdown (NY date)
   const dayAccountMap = useMemo(() => {
     const map: Record<
@@ -246,20 +209,7 @@ export function CalendarTab({
     > = {};
     for (const [accountId, info] of Object.entries(breachInfoByAccount)) {
       if (!info.breached || !info.breachNyDate) continue;
-      if (
-        accountFilter === "ALL" &&
-        hasMainAccounts &&
-        accountMeta.get(accountId)?.isPractice
-      ) {
-        continue;
-      }
-      if (
-        accountFilter !== "ALL" &&
-        accountFilter !== "ALL_WITH_SIM" &&
-        accountFilter !== accountId
-      ) {
-        continue;
-      }
+      if (!accountMeta.has(accountId)) continue;
       map[info.breachNyDate] ??= [];
       map[info.breachNyDate].push({
         accountId,
@@ -267,7 +217,7 @@ export function CalendarTab({
       });
     }
     return map;
-  }, [breachInfoByAccount, accountFilter, accountMeta, hasMainAccounts]);
+  }, [breachInfoByAccount, accountMeta]);
 
   const year = cursorDate.getFullYear();
   const month = cursorDate.getMonth();
@@ -306,7 +256,7 @@ export function CalendarTab({
             2,
             "0",
           )}-${String(currentDay).padStart(2, "0")}`;
-          const stat = summary.dailyCalendar[dateStr];
+          const stat = dailyCalendar[dateStr];
           if (stat) {
             weekPnl += stat.netPnl;
             weekTrades += stat.trades;
@@ -320,7 +270,7 @@ export function CalendarTab({
       rows.push({ days, weekPnl, weekTrades, weekActiveDays });
     }
     return rows;
-  }, [year, month, summary.dailyCalendar]);
+  }, [year, month, dailyCalendar]);
 
   // In 5-day (Mon-Fri) mode, omit any edge week where Mon-Fri has no dates in this month
   const visibleWeeks = useMemo(() => {
@@ -341,7 +291,7 @@ export function CalendarTab({
     let bestDay: { dateStr: string; netPnl: number } | null = null;
     let worstDay: { dateStr: string; netPnl: number } | null = null;
 
-    Object.entries(summary.dailyCalendar).forEach(([k, v]) => {
+    Object.entries(dailyCalendar).forEach(([k, v]) => {
       if (k.startsWith(prefix)) {
         pnl += v.netPnl;
         totalTrades += v.trades;
@@ -378,7 +328,7 @@ export function CalendarTab({
       bestDay: bestDay as { dateStr: string; netPnl: number } | null,
       worstDay: worstDay as { dateStr: string; netPnl: number } | null,
     };
-  }, [year, month, summary.dailyCalendar]);
+  }, [year, month, dailyCalendar]);
 
   const selectedDayTrades = useMemo(() => {
     if (!selectedDateStr) return [];
@@ -495,79 +445,42 @@ export function CalendarTab({
             className="w-full sm:w-64 shrink-0"
             triggerClassName="liquid-pill h-9 px-3.5 rounded-full text-xs font-semibold"
             menuMinWidth={240}
-            options={[
-              {
-                value: "ALL",
-                label:
-                  hasPracticeAccounts && hasMainAccounts
-                    ? "Semua Akun Utama (Real & Prop)"
-                    : "Semua Akun (Overall)",
-              },
-              ...(hasPracticeAccounts && hasMainAccounts
-                ? [
-                    {
-                      value: "ALL_WITH_SIM",
-                      label: "Semua Akun (+ Paper & Hindsight)",
-                    },
-                  ]
-                : []),
-              ...accounts.map((acc) => {
-                const meta = accountMeta.get(acc.id);
-                const statusLabel = meta?.badge.shortLabel ?? "";
-                return {
-                  value: acc.id,
-                  label: acc.name,
-                  sublabel: [
-                    statusLabel,
-                    !meta?.isPractice ? acc.firmName : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" • "),
-                };
-              }),
-            ]}
+            options={accountOptions}
           />
-          {(accountFilter === "ALL" || accountFilter === "ALL_WITH_SIM") &&
-            accounts.length > 1 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                {accounts
-                  .filter((acc) =>
-                    accountFilter === "ALL_WITH_SIM" || !hasMainAccounts
-                      ? true
-                      : !isPracticeAccount(acc),
-                  )
-                  .map((acc) => {
-                    const meta = accountMeta.get(acc.id);
-                    if (!meta) return null;
-                    return (
-                      <button
-                        key={acc.id}
-                        type="button"
-                        onClick={() => setAccountFilter(acc.id)}
-                        title={`${acc.name} • ${meta.badge.label}`}
-                        className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full liquid-pill text-[10px] font-semibold cursor-pointer"
-                      >
-                        <span
-                          className="h-2 w-2 rounded-full shrink-0"
-                          style={{ background: meta.color }}
-                        />
-                        <span
-                          className={`max-w-[110px] truncate ${
-                            meta.status === "BREACHED" && !meta.isPractice
-                              ? "line-through opacity-70"
-                              : ""
-                          }`}
-                        >
-                          {acc.name}
-                        </span>
-                        {meta.status === "BREACHED" && !meta.isPractice && (
-                          <ShieldAlert className="h-3 w-3 text-rose-400 shrink-0" />
-                        )}
-                      </button>
-                    );
-                  })}
-              </div>
-            )}
+          {accounts.length > 1 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {accounts.map((acc) => {
+                const meta = accountMeta.get(acc.id);
+                if (!meta) return null;
+                return (
+                  <button
+                    key={acc.id}
+                    type="button"
+                    onClick={() => setAccountFilter(acc.id)}
+                    title={`${acc.name} • ${meta.badge.label}`}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full liquid-pill text-[10px] font-semibold cursor-pointer"
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full shrink-0"
+                      style={{ background: meta.color }}
+                    />
+                    <span
+                      className={`max-w-[110px] truncate ${
+                        meta.status === "BREACHED" && !meta.isPractice
+                          ? "line-through opacity-70"
+                          : ""
+                      }`}
+                    >
+                      {acc.name}
+                    </span>
+                    {meta.status === "BREACHED" && !meta.isPractice && (
+                      <ShieldAlert className="h-3 w-3 text-rose-400 shrink-0" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Enriched Monthly Summary Strip */}
@@ -722,7 +635,7 @@ export function CalendarTab({
                         );
                       }
 
-                      const stat = summary.dailyCalendar[cell.dateStr];
+                      const stat = dailyCalendar[cell.dateStr];
                       const isSelected = selectedDateStr === cell.dateStr;
                       const isTodayNy = cell.dateStr === todayNy.dateStr;
                       const dayNews = eventsByNyDate[cell.dateStr] ?? [];
@@ -775,7 +688,7 @@ export function CalendarTab({
                               >
                                 {cell.dayNum}
                               </span>
-                              {accountFilter === "ALL" &&
+                              {accounts.length > 1 &&
                                 dayAccountIds.length > 0 && (
                                   <div
                                     className="flex items-center -space-x-0.5"

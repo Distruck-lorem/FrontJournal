@@ -1,4 +1,4 @@
-import { round2 } from "./futures-math";
+import { round2, nyDateKey } from "./futures-math";
 
 export type NewsImpact = "High" | "Medium";
 
@@ -243,14 +243,7 @@ export interface WeeklyNewsDigest {
 }
 
 export function toNyDateKey(iso: string | Date): string {
-  const d = typeof iso === "string" ? new Date(iso) : iso;
-  if (Number.isNaN(d.getTime())) return "1970-01-01";
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(d);
+  return nyDateKey(iso);
 }
 
 /**

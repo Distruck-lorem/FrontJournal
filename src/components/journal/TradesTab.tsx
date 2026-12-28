@@ -1,6 +1,7 @@
 "use client";
+import type { ScopeControl } from "@/lib/journal-scope";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   BookOpen,
   CheckCircle2,
@@ -28,10 +29,10 @@ import type {
 import { formatNyTime, formatPoints, formatR, formatUsd } from "./formatters";
 import { LiquidSelect } from "@/components/ui/LiquidSelect";
 
-interface TradesTabProps {
+interface TradesTabProps extends ScopeControl {
   trades: JournalTrade[];
   accounts?: JournalAccount[];
-  selectedAccountId?: string;
+
   playbooks: JournalPlaybook[];
   tags: JournalTag[];
   tradeNewsMatches: Record<string, TradeNewsMatch>;
@@ -83,7 +84,9 @@ function formatChapterDate(dateKey: string): string {
 export function TradesTab({
   trades,
   accounts = [],
-  selectedAccountId = "ALL",
+  selectedAccountId: accountFilter,
+  onAccount: setAccountFilter,
+  accountOptions,
   playbooks,
   tags,
   tradeNewsMatches,
@@ -100,7 +103,6 @@ export function TradesTab({
       return "BOOK";
     }
   });
-  const [accountFilter, setAccountFilter] = useState<string>("ALL_MAIN");
   const [symbolFilter, setSymbolFilter] = useState("ALL");
   const [sessionFilter, setSessionFilter] = useState("ALL");
   const [directionFilter, setDirectionFilter] = useState("ALL");
@@ -109,25 +111,10 @@ export function TradesTab({
     {},
   );
 
-  // Sync only if the user explicitly changes the top account switcher while viewing Jurnal
-  const prevTopAccountRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (prevTopAccountRef.current === null) {
-      prevTopAccountRef.current = selectedAccountId;
-      return;
-    }
-    if (prevTopAccountRef.current !== selectedAccountId) {
-      prevTopAccountRef.current = selectedAccountId;
-      setAccountFilter(
-        selectedAccountId === "ALL" ? "ALL_MAIN" : selectedAccountId,
-      );
-    }
-  }, [selectedAccountId]);
-
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const filterCount =
-    [symbolFilter, sessionFilter, directionFilter].filter((v) => v !== "ALL")
-      .length + Number(accountFilter !== "ALL_MAIN");
+  const filterCount = [symbolFilter, sessionFilter, directionFilter].filter(
+    (v) => v !== "ALL",
+  ).length;
   function handleChangeViewMode(mode: TradesViewMode) {
     setViewMode(mode);
     try {
@@ -147,38 +134,16 @@ export function TradesTab({
     [accounts],
   );
 
-  const hasMainAccounts = useMemo(
-    () => accounts.some((a) => !isPracticeAccount(a)),
-    [accounts],
-  );
-  const hasPracticeAccounts = useMemo(
-    () => accounts.some((a) => isPracticeAccount(a)),
-    [accounts],
-  );
-  const hasBreachedAccounts = useMemo(
-    () => accounts.some((a) => a.lifecycleStatus === "BREACHED"),
-    [accounts],
-  );
-
   const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return trades.filter((t) => {
       const acc = accountMap.get(t.accountId);
-      if (accountFilter === "ALL_MAIN") {
-        if (hasMainAccounts && acc && isPracticeAccount(acc)) return false;
-      } else if (accountFilter === "BREACHED") {
-        if (!acc || acc.lifecycleStatus !== "BREACHED") return false;
-      } else if (accountFilter === "PRACTICE") {
-        if (!acc || !isPracticeAccount(acc)) return false;
-      } else if (accountFilter !== "ALL") {
-        if (t.accountId !== accountFilter) return false;
-      }
       if (symbolFilter !== "ALL" && t.symbol !== symbolFilter) return false;
       if (sessionFilter !== "ALL" && t.nySession !== sessionFilter)
         return false;
       if (directionFilter !== "ALL" && t.direction !== directionFilter)
         return false;
-      if (search.trim()) {
-        const q = search.toLowerCase();
+      if (q) {
         const pb = (playbookMap.get(t.playbookId ?? "") ?? "").toLowerCase();
         const note = (t.notes ?? "").toLowerCase();
         const accName = (acc?.name ?? "").toLowerCase();
@@ -195,8 +160,7 @@ export function TradesTab({
     });
   }, [
     trades,
-    accountFilter,
-    hasMainAccounts,
+
     symbolFilter,
     sessionFilter,
     directionFilter,
@@ -386,53 +350,7 @@ export function TradesTab({
                 icon={
                   <Wallet className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 }
-                options={[
-                  {
-                    value: "ALL_MAIN",
-                    label: hasBreachedAccounts
-                      ? "Semua Akun (+ Breached)"
-                      : hasPracticeAccounts && hasMainAccounts
-                        ? "Semua Akun Utama"
-                        : "Semua Akun",
-                  },
-                  ...(hasPracticeAccounts && hasMainAccounts
-                    ? [
-                        {
-                          value: "ALL",
-                          label: "Semua (+ Paper & Hindsight)",
-                        },
-                      ]
-                    : []),
-                  ...(hasBreachedAccounts
-                    ? [
-                        {
-                          value: "BREACHED",
-                          label: "Khusus Akun Breached",
-                        },
-                      ]
-                    : []),
-                  ...(hasPracticeAccounts
-                    ? [
-                        {
-                          value: "PRACTICE",
-                          label: "Paper / Demo & Hindsight",
-                        },
-                      ]
-                    : []),
-                  ...accounts.map((a) => {
-                    const badge = getAccountBadgeMeta(a);
-                    return {
-                      value: a.id,
-                      label: a.name,
-                      sublabel: [
-                        badge.shortLabel,
-                        !isPracticeAccount(a) ? a.firmName : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" • "),
-                    };
-                  }),
-                ]}
+                options={accountOptions}
               />
             )}
             <LiquidSelect

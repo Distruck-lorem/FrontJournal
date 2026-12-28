@@ -1,4 +1,4 @@
-import { round2 } from "./futures-math";
+import { round2, nyDateKey } from "./futures-math";
 
 export type DrawdownType = "STATIC" | "EOD_TRAILING" | "INTRADAY_TRAILING";
 export type DailyLossAction = "SOFT_LOCK" | "HARD_BREACH";
@@ -283,14 +283,7 @@ export interface AccountRulesEvaluation {
 }
 
 function toNyDateStr(dateInput: Date | string): string {
-  const d = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
-  if (Number.isNaN(d.getTime())) return "1970-01-01";
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(d);
+  return nyDateKey(dateInput);
 }
 
 export function evaluateAccountRules(

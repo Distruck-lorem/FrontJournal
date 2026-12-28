@@ -1,4 +1,5 @@
 "use client";
+import { accountLabel } from "@/lib/journal-scope";
 
 import { useState, useRef, useEffect, useMemo } from "react";
 import {
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import {
   dates,
+  nyDay,
   makeReview,
   selectFacts,
   validateReply,
@@ -52,8 +54,22 @@ type Turn = {
 export function AiReviewDrawer(props: Props) {
   const { data, initialAccount, tradeId, onClose, demo } = props;
   const [accountId, setAccount] = useState(initialAccount);
-  const [period, setPeriod] = useState(tradeId ? "trade" : "week");
   const [now] = useState(() => (demo ? new Date(demo) : new Date()));
+  const [period, setPeriod] = useState(() => {
+    if (tradeId) return "trade";
+    const week = dates("week", now);
+    const month = dates("month", now);
+    let recent = false;
+    for (const trade of data.trades) {
+      if (trade.accountId !== initialAccount || trade.status === "OPEN")
+        continue;
+      const date = nyDay(trade.entryTime);
+      if (date > week.end) continue;
+      if (date >= week.start) return "week";
+      if (date >= month.start) recent = true;
+    }
+    return recent ? "month" : "week";
+  });
   const [custom, setCustom] = useState(() => dates("week", now));
   const scope: Scope = {
     accountId,
@@ -111,7 +127,7 @@ export function AiReviewDrawer(props: Props) {
               </option>
               {data.accounts.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.name}
+                  {accountLabel(a)}
                 </option>
               ))}
             </select>

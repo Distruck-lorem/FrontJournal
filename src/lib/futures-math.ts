@@ -27,6 +27,24 @@ export function round4(value: number): number {
   return Math.round((value + Number.EPSILON) * 10000) / 10000;
 }
 
+const sessionClock = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  hour12: false,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const nyDay = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/New_York",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+export function nyDateKey(value: Date | string): string {
+  const date = typeof value === "string" ? new Date(value) : value;
+  return Number.isNaN(date.getTime()) ? "1970-01-01" : nyDay.format(date);
+}
+
 /**
  * Classifies an entry timestamp into the corresponding New York trading session
  * using America/New_York timezone (automatically accounting for EST/EDT DST).
@@ -35,14 +53,7 @@ export function classifyNySession(dateInput: Date | string): NySession {
   const date = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
   if (Number.isNaN(date.getTime())) return "NY_AM";
 
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
-    hour12: false,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
-  const parts = formatter.formatToParts(date);
+  const parts = sessionClock.formatToParts(date);
   const hourStr = parts.find((p) => p.type === "hour")?.value ?? "9";
   const minStr = parts.find((p) => p.type === "minute")?.value ?? "30";
   let hour = Number.parseInt(hourStr, 10);
@@ -480,12 +491,7 @@ export function computeAnalyticsSummary(
     if (dd > maxDrawdown) maxDrawdown = dd;
 
     const dt = new Date(t.entryTime);
-    const nyDateStr = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "America/New_York",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(dt);
+    const nyDateStr = nyDay.format(dt);
 
     equityCurve.push({
       index: idx + 1,
