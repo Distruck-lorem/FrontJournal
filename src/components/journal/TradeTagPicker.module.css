@@ -1,0 +1,138 @@
+.picker {
+  min-width: 0;
+  border-top: 1px solid var(--glass-border);
+  padding-top: 10px;
+}
+.picker legend {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  padding-right: 12px;
+}
+.picker small {
+  font-size: 11px;
+  color: var(--ink-secondary);
+  line-height: 1.5;
+}
+.tools,
+.search,
+.categories,
+.chips,
+.picker button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.tools {
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.search {
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  color: var(--ink-muted);
+  padding: 0 11px;
+  border-radius: 10px;
+  flex: 1 1 144px;
+  max-width: 320px;
+}
+.search input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 0;
+  font-size: 12px;
+  color: var(--ink-primary);
+  outline: none;
+}
+.search:focus-within,
+.picker button:focus-visible {
+  outline: 2px solid var(--ink-primary);
+  outline-offset: 2px;
+}
+.categories {
+  margin: 12px 0 10px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--glass-border);
+  gap: 4px 16px;
+}
+.categories button {
+  justify-content: center;
+  padding: 7px 0 10px;
+  border-bottom: 2px solid transparent;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ink-secondary);
+}
+.categories button[aria-pressed="true"] {
+  border-color: currentColor;
+  color: var(--ink-primary);
+}
+.categories span,
+.chips button span {
+  font-size: 10px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.chips {
+  flex-wrap: wrap;
+  align-items: stretch;
+  margin-top: 10px;
+}
+.chips button {
+  font-size: 12px;
+  font-weight: 530;
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-height: 34px;
+  padding: 7px 11px;
+  line-height: 1.4;
+  max-width: 100%;
+  transition:
+    border-color 0.16s,
+    background-color 0.16s;
+}
+.chips i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgb(var(--tone) / 0.38);
+}
+.chips svg,
+.chips i,
+.search svg {
+  flex-shrink: 0;
+}
+.chips button[aria-pressed="true"] {
+  background: rgb(var(--tone) / 0.15);
+  border-color: rgb(var(--tone) / 0.65);
+}
+@media (max-width: 580px) {
+  .tools .search {
+    max-width: none;
+  }
+  .categories {
+    gap: 6px;
+    justify-content: space-between;
+  }
+  .categories button {
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0;
+    font-size: 11px;
+    padding: 5px 0;
+  }
+  .chips {
+    gap: 6px;
+  }
+  .chips button {
+    font-size: 12px;
+    padding: 7px 9px;
+    min-height: 37px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chips button {
+    transition: none;
+  }
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { TradeTagPicker } from "./TradeTagPicker";
 import { useMemo, useState } from "react";
 import {
   CheckCircle2,
@@ -147,17 +148,6 @@ function TradeForm({
     ok: boolean;
     message: string;
   } | null>(null);
-
-  // Deduplicate tags defensively by (category, label)
-  const uniqueTags = useMemo(() => {
-    const seen = new Set<string>();
-    return tags.filter((t) => {
-      const k = `${t.category.toLowerCase()}::${t.label.trim().toLowerCase()}`;
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
-  }, [tags]);
 
   const activeAccount = accounts.find((a) => a.id === accountId);
   const mainAccounts = useMemo(
@@ -1222,39 +1212,7 @@ function TradeForm({
                 Eksekusi ini 100% mematuhi aturan Trading Plan saya
               </label>
 
-              {uniqueTags.length > 0 && (
-                <div>
-                  <div className="text-xs font-semibold text-[var(--ink-muted)] mb-2">
-                    Tag Psikologi, Kesalahan & Confluence
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {uniqueTags.map((tag) => {
-                      const active = selectedTagIds.includes(tag.id);
-                      return (
-                        <button
-                          key={tag.id}
-                          type="button"
-                          onClick={() => toggleTag(tag.id)}
-                          className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${
-                            active
-                              ? "liquid-cta"
-                              : "liquid-pill text-[var(--ink-secondary)]"
-                          }`}
-                        >
-                          <span
-                            className="inline-block w-2 h-2 rounded-full mr-1.5"
-                            style={{
-                              backgroundColor: tag.color,
-                              filter: "grayscale(1)",
-                            }}
-                          />
-                          {tag.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+              <TradeTagPicker tags={tags} selected={selectedTagIds} toggle={toggleTag} disabled={saving} />
             </div>
 
             <div>

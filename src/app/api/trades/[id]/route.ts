@@ -1,10 +1,10 @@
+import { saveTaggedTrade } from "@/lib/save-tagged-trade";
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import {
   db,
   trades,
   tradeScreenshots,
-  tradeTags,
   tradingAccounts,
 } from "@/db";
 import { requireUser } from "@/lib/auth/server";
@@ -109,60 +109,54 @@ export async function PATCH(
     feePerSide: account ? Number(account.defaultFeePerSide) : undefined,
   });
 
-  const [updated] = await db
-    .update(trades)
-    .set({
-      accountId: account.id,
-      playbookId:
-        body.playbookId !== undefined
-          ? body.playbookId || null
-          : existing.playbookId,
-      symbol: calc.normalizedSymbol,
-      direction,
-      status: calc.status,
-      entryTime,
-      exitTime,
-      nySession: body.nySession || classifyNySession(entryTime),
-      contracts: String(contracts),
-      entryPrice: String(entryPrice),
-      exitPrice: exitPrice != null ? String(exitPrice) : null,
-      stopLoss: stopLoss != null ? String(stopLoss) : null,
-      takeProfit: takeProfit != null ? String(takeProfit) : null,
-      pointsCaptured: String(calc.pointsCaptured),
-      ticksCaptured: String(calc.ticksCaptured),
-      grossPnl: String(calc.grossPnl),
-      commissions: String(calc.commissions),
-      netPnl: String(calc.netPnl),
-      initialRiskUsd:
-        calc.initialRiskUsd != null ? String(calc.initialRiskUsd) : null,
-      rMultiple: calc.rMultiple != null ? String(calc.rMultiple) : null,
-      setupGrade: body.setupGrade ?? existing.setupGrade,
-      checkedRules: Array.isArray(body.checkedRules)
-        ? body.checkedRules
-        : existing.checkedRules,
-      followedPlan:
-        typeof body.followedPlan === "boolean"
-          ? body.followedPlan
-          : existing.followedPlan,
-      emotionState: body.emotionState ?? existing.emotionState,
-      notes: body.notes !== undefined ? body.notes : existing.notes,
-    })
-    .where(and(eq(trades.id, id), eq(trades.userId, user.id)))
-    .returning();
-
-  if (Array.isArray(body.tagIds)) {
-    await db.delete(tradeTags).where(eq(tradeTags.tradeId, id));
-    if (body.tagIds.length > 0) {
-      await db
-        .insert(tradeTags)
-        .values(
-          body.tagIds.map((tagId: string) => ({
-            tradeId: id,
-            tagId,
-          }))
-        )
-        .onConflictDoNothing();
-    }
+  const updated = await saveTaggedTrade(user.id, body.tagIds, async (tx) => {
+    const [updated] = await tx
+      .update(trades)
+      .set({
+        accountId: account.id,
+        playbookId:
+          body.playbookId !== undefined
+            ? body.playbookId || null
+            : existing.playbookId,
+        symbol: calc.normalizedSymbol,
+        direction,
+        status: calc.status,
+        entryTime,
+        exitTime,
+        nySession: body.nySession || classifyNySession(entryTime),
+        contracts: String(contracts),
+        entryPrice: String(entryPrice),
+        exitPrice: exitPrice != null ? String(exitPrice) : null,
+        stopLoss: stopLoss != null ? String(stopLoss) : null,
+        takeProfit: takeProfit != null ? String(takeProfit) : null,
+        pointsCaptured: String(calc.pointsCaptured),
+        ticksCaptured: String(calc.ticksCaptured),
+        grossPnl: String(calc.grossPnl),
+        commissions: String(calc.commissions),
+        netPnl: String(calc.netPnl),
+        initialRiskUsd:
+          calc.initialRiskUsd != null ? String(calc.initialRiskUsd) : null,
+        rMultiple: calc.rMultiple != null ? String(calc.rMultiple) : null,
+        setupGrade: body.setupGrade ?? existing.setupGrade,
+        checkedRules: Array.isArray(body.checkedRules)
+          ? body.checkedRules
+          : existing.checkedRules,
+        followedPlan:
+          typeof body.followedPlan === "boolean"
+            ? body.followedPlan
+            : existing.followedPlan,
+        emotionState: body.emotionState ?? existing.emotionState,
+        notes: body.notes !== undefined ? body.notes : existing.notes,
+      })
+      .where(and(eq(trades.id, id), eq(trades.userId, user.id)))
+      .returning();
+    return updated;
+  }, true);
+  if (!updated) {
+    return NextResponse.json(
+      { error: "Tag tidak tersedia. Muat ulang daftar tag lalu coba lagi." },
+      { status: 400 }
+    );
   }
 
   return NextResponse.json({ trade: updated });
