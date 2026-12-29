@@ -1,4 +1,4 @@
-import type { Recap } from "./recap";
+import { animatedResult, type Recap } from "./recap";
 
 export const formats = {
   "9:16": [720, 1280],
@@ -105,7 +105,8 @@ export function drawFrame(
   c.translate(0, design.position * (h / unit / 2 - 292) + 22 * (1 - reveal));
   c.globalAlpha = 0.72 + 0.28 * reveal;
   line(recap.kind + "   /   NET P&L", -117, 21, 650, accent);
-  line(recap.amount, -36, 108, 750, "#ffffff", 620);
+  const { amount, progress } = animatedResult(recap, seconds);
+  line(amount, -36, 108, 750, "#ffffff", 620);
   line(recap.detail, 51, 24, 600, "#ffffff");
   line(recap.period, 90, 20, 450, "#f0f2f7");
   if (design.graph && recap.curve.length > 2) {
@@ -116,12 +117,20 @@ export function drawFrame(
       max = Math.max(max, n);
       min = Math.min(min, n);
     }
-    const last = Math.floor(Math.min(1, seconds / 1.6) * (values.length - 1));
-    c.beginPath();
-    for (let i = 0; i <= last; i++) {
-      const x = (440 * i) / (values.length - 1) - 220,
-        y = 184 - (52 * (values[i] - min)) / (max - min || 1);
+    const cursor = progress * (values.length - 1);
+    const point = (i: number, value: number) => {
+      const x = (440 * i) / (values.length - 1) - 220;
+      const y = 184 - (52 * (value - min)) / (max - min || 1);
       c.lineTo(x, y);
+    };
+    c.beginPath();
+    const last = Math.floor(cursor);
+    for (let i = 0; i <= last; i++) point(i, values[i]);
+    if (cursor > last) {
+      point(
+        cursor,
+        values[last] + (values[last + 1] - values[last]) * (cursor - last),
+      );
     }
     c.strokeStyle = accent;
     c.lineWidth = 3;

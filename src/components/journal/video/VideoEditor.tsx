@@ -18,7 +18,7 @@ import { formatUsd } from "../formatters";
 import { videoRecap, videoSources } from "./recap";
 import { drawFrame, formats, type Design } from "./frame";
 import { audioLabel, createMixer } from "./audio";
-import { recordingFormat, recordVideo } from "./record";
+import { hasIntroGap, recordingFormat, recordVideo } from "./record";
 import "./video.css";
 
 class StartupStall extends Error {}
@@ -390,11 +390,22 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       let blob: Blob;
       try {
         blob = await render(mime);
+        if (
+          mime.includes("mp4") &&
+          recordingFormat(withAudio, true) &&
+          (await hasIntroGap(blob))
+        ) {
+          throw new StartupStall();
+        }
       } catch (failure) {
         // Some browsers advertise MP4 but cannot start a hardware H.264 encoder.
         const fallback = recordingFormat(withAudio, true);
         if (controller.signal.aborted || !mime.includes("mp4") || !fallback)
           throw failure;
+        video?.pause();
+        audio?.pause();
+        graph?.clip.stop();
+        graph?.music.stop();
         setPreferWebm(true);
         blob = await render(fallback);
       }
@@ -599,7 +610,12 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                       <button
                         key={key}
                         aria-pressed={source === key}
-                        onClick={() => setSource(key)}
+                        onClick={() => {
+                          if (source !== key) {
+                            setSource(key);
+                            seek(0);
+                          }
+                        }}
                       >
                         {label}
                       </button>
@@ -609,7 +625,10 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                     <select
                       aria-label="Hari trading New York"
                       value={day}
-                      onChange={(e) => setDay(e.target.value)}
+                      onChange={(e) => {
+                        setDay(e.target.value);
+                        seek(0);
+                      }}
                     >
                       {[...sources.days].map(([date, rows]) => (
                         <option key={date} value={date}>
@@ -629,7 +648,10 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                     <select
                       aria-label="Pilih trade"
                       value={id}
-                      onChange={(e) => setId(e.target.value)}
+                      onChange={(e) => {
+                        setId(e.target.value);
+                        seek(0);
+                      }}
                     >
                       {sources.options.map((t) => (
                         <option key={t.id} value={t.id}>
@@ -886,7 +908,9 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                 <div className="fv-bottom">
                   <p>
                     {recording
-                      ? "Biarkan tab ini terbuka sampai selesai."
+                      ? preferWebm
+                        ? "Merekam dalam WebM. Biarkan tab ini terbuka."
+                        : "Biarkan tab ini terbuka sampai selesai."
                       : mime
                         ? width + " × " + height + " · " + sound + " · Lokal"
                         : "Browser ini belum mendukung ekspor video."}

@@ -1,9 +1,11 @@
 .fj-workspace {
+  --calendar-win: #c4e4ff;
   --calendar-loss: #ffbdc4;
   --ink-secondary: #ccc;
   --ink-muted: #aaa;
 }
 [data-theme="light"] .fj-workspace {
+  --calendar-win: #103c82;
   --calendar-loss: #8f283b;
   --ink-secondary: #424242;
   --ink-muted: #595959;

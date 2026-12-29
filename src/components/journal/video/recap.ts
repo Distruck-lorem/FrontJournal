@@ -93,6 +93,7 @@ export function videoRecap(rows: Trade[], accounts: Account[]) {
   const start = date.format(new Date(rows[rows.length - 1].entryTime)),
     end = date.format(new Date(rows[0].entryTime));
   return {
+    cents,
     amount: formatUsd(cents / 100, true),
     kind,
     curve,
@@ -107,3 +108,15 @@ export function videoRecap(rows: Trade[], accounts: Account[]) {
   };
 }
 export type Recap = NonNullable<ReturnType<typeof videoRecap>>;
+
+// Use playback time so preview, replay and export agree even at different frame rates.
+export function animatedResult(recap: Recap, seconds: number) {
+  const t = Math.max(0, Math.min(1, (seconds - 0.2) / 2));
+  const progress = t * t * (3 - 2 * t);
+  const cents =
+    Math.round(Math.abs(recap.cents) * progress) * Math.sign(recap.cents);
+  return {
+    progress,
+    amount: t === 1 ? recap.amount : formatUsd(cents / 100, true),
+  };
+}

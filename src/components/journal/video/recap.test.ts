@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { videoRecap, videoSources } from "./recap";
+import { animatedResult, videoRecap, videoSources } from "./recap";
 const row = {
   id: "1",
   accountId: "a",
@@ -49,6 +49,28 @@ describe("Profit video", () => {
     ).toEqual("MIXED / EVAL / SIM");
     expect(videoRecap([], accounts)).toBeNull();
   });
+  it.each([
+    [302.86, "+$151.43", "+$302.86"],
+    [-675, "-$337.50", "-$675.00"],
+    [0, "$0.00", "$0.00"],
+    [1000.02, "+$500.01", "+$1,000.02"],
+  ] as const)(
+    "counts from zero to %s and holds the exact result",
+    (netPnl, halfway, end) => {
+      const recap = videoRecap([{ ...row, netPnl }], accounts)!;
+      expect(animatedResult(recap, 0)).toEqual({
+        progress: 0,
+        amount: "$0.00",
+      });
+      expect(animatedResult(recap, 1.2)).toEqual({
+        progress: 0.5,
+        amount: halfway,
+      });
+      expect(animatedResult(recap, 2.2)).toEqual({ progress: 1, amount: end });
+      expect(animatedResult(recap, 15).amount).toBe(end);
+      expect(animatedResult(recap, 0.1).amount).toBe("$0.00");
+    },
+  );
   it("excludes account identifiers, names and notes from the render data", () => {
     const secret = {
       ...row,

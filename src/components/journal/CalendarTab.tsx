@@ -49,16 +49,18 @@ const ACCOUNT_COLORS = [
 function heatCell(pnl: number, ratio: number): React.CSSProperties {
   if (!pnl) return {};
   if (pnl < 0) {
-    const intensity=0.075+ratio*0.1;
+    const intensity = 0.075 + ratio * 0.1;
     return {
-      background: "linear-gradient(150deg, rgb(205 100 115 / "+intensity+"), rgb(167 79 94 / "+intensity*0.52+"))",
-      borderColor:"rgb(205 112 126 / "+(0.22+ratio*0.18)+")",
-      color:"var(--calendar-loss)",
+      background: `linear-gradient(150deg, rgb(205 100 115 / ${intensity}), rgb(167 79 94 / ${intensity * 0.52}))`,
+      borderColor: `rgb(205 112 126 / ${0.22 + ratio * 0.18})`,
+      color: "var(--calendar-loss)",
     };
   }
+  const intensity = 0.19 + ratio * 0.2;
   return {
-    background: "rgb(var(--tone) / " + (0.1 + ratio * 0.19).toFixed(3) + ")",
-    borderColor: "rgb(var(--tone) / " + (0.22 + ratio * 0.34).toFixed(3) + ")",
+    background: `linear-gradient(145deg, rgb(104 188 255 / ${intensity}), rgb(53 128 245 / ${intensity * 0.81}) 52%, rgb(37 78 194 / ${intensity * 0.46}))`,
+    borderColor: `rgb(120 185 255 / ${0.32 + ratio * 0.23})`,
+    color: "var(--calendar-win)",
   };
 }
 
@@ -759,12 +761,6 @@ export function CalendarTab({
                                     ? "text-xs"
                                     : "text-[11px] sm:text-sm"
                                 } font-bold font-mono tabular-nums truncate leading-tight`}
-                                style={{
-                                  color:
-                                    stat.netPnl >= 0
-                                      ? "var(--pnl-pos)"
-                                      : "var(--calendar-loss)",
-                                }}
                               >
                                 <span className="sm:hidden">
                                   {formatCompactMobileUsd(stat.netPnl)}
@@ -792,13 +788,11 @@ export function CalendarTab({
                           {stat && rawRatio > 0 && (
                             <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/20">
                               <div
-                                className={`h-full ${
-                                  stat.netPnl >= 0
-                                    ? "bg-emerald-400"
-                                    : "bg-rose-400"
-                                }`}
+                                className="h-full"
                                 style={{
-                                  background: stat.netPnl < 0 ? "rgb(212 129 141 / 0.72)" : undefined,
+                                  background: stat.netPnl < 0
+                                    ? "rgb(212 129 141 / 0.72)"
+                                    : "linear-gradient(90deg, #438fff, #a5deff)",
                                   width: `${Math.max(18, Math.round(rawRatio * 100))}%`,
                                 }}
                               />
@@ -829,7 +823,7 @@ export function CalendarTab({
                         <div
                           className={`text-xs sm:text-sm font-bold font-mono tabular-nums truncate ${
                             week.weekPnl > 0
-                              ? "text-emerald-300"
+                              ? "text-[var(--calendar-win)]"
                               : week.weekPnl < 0
                                 ? "text-[var(--calendar-loss)]"
                                 : "text-white/45"
@@ -861,6 +855,7 @@ export function CalendarTab({
               {visibleWeeks.map((week, wIdx) => (
                 <div
                   key={wIdx}
+                  style={week.weekPnl > 0 ? heatCell(week.weekPnl, 0.65) : undefined}
                   className="shrink-0 px-3 py-2 rounded-2xl liquid-glass-deep! border border-white/12 min-w-[104px]"
                 >
                   <div className="flex items-center justify-between text-[10px] font-mono">
@@ -870,7 +865,7 @@ export function CalendarTab({
                   <div
                     className={`text-xs font-bold font-mono tabular-nums mt-0.5 ${
                       week.weekPnl > 0
-                        ? "text-emerald-300"
+                        ? "text-[var(--calendar-win)]"
                         : week.weekPnl < 0
                           ? "text-rose-300"
                           : "text-white/50"
