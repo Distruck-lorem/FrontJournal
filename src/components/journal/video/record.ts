@@ -1,30 +1,37 @@
-export function recordingFormat(webmOnly = false) {
+export function recordingFormat(withAudio = false, webmOnly = false) {
   if (
     typeof MediaRecorder === "undefined" ||
     !HTMLCanvasElement.prototype.captureStream
   )
     return null;
+  const mp4 = withAudio
+    ? ["video/mp4;codecs=avc1.42E01F,mp4a.40.2"]
+    : ["video/mp4;codecs=avc1.42E01F", "video/mp4"];
+  const webm = withAudio
+    ? ["video/webm;codecs=vp8,opus"]
+    : ["video/webm;codecs=vp8", "video/webm"];
   return (
-    [
-      ...(webmOnly ? [] : ["video/mp4;codecs=avc1.42E01F", "video/mp4"]),
-      "video/webm;codecs=vp8",
-      "video/webm",
-    ].find((type) => MediaRecorder.isTypeSupported(type)) ?? null
+    [...(webmOnly ? [] : mp4), ...webm].find((type) =>
+      MediaRecorder.isTypeSupported(type),
+    ) ?? null
   );
 }
 
-// Capture only the rendered canvas. No microphone, desktop or clip audio tracks.
+// Capture the canvas plus a fresh mix track for each recording attempt.
 export async function recordVideo(
   canvas: HTMLCanvasElement,
   mimeType: string,
   duration: number,
   render: (seconds: number) => void,
   signal: AbortSignal,
+  audioTrack?: () => MediaStreamTrack,
+  onStart?: () => void,
 ) {
   const stream = canvas.captureStream(30);
   const track = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack;
   let frame = 0;
   try {
+    if (audioTrack) stream.addTrack(audioTrack());
     const recorder = new MediaRecorder(stream, {
       mimeType,
       videoBitsPerSecond: 6_000_000,
@@ -49,6 +56,7 @@ export async function recordVideo(
         else reject(new Error("Hasil video kosong. Coba ekspor lagi."));
       };
       recorder.start();
+      onStart?.();
       const start = performance.now();
       function tick() {
         if (signal.aborted || recorder.state === "inactive") return;
@@ -65,6 +73,7 @@ export async function recordVideo(
             );
           }
         } catch (e) {
+          if (recorder.state === "recording") recorder.stop();
           reject(e);
         }
       }

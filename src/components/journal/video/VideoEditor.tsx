@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   Download,
   Film,
@@ -8,14 +8,81 @@ import {
   Play,
   RotateCcw,
   Upload,
+  Music2,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import type { JournalAccount, JournalTrade } from "@/types/journal";
 import { formatUsd } from "../formatters";
 import { videoRecap, videoSources } from "./recap";
 import { drawFrame, formats, type Design } from "./frame";
+import { audioLabel, createMixer } from "./audio";
 import { recordingFormat, recordVideo } from "./record";
 import "./video.css";
+
+class StartupStall extends Error {}
+
+function positionMedia(el: HTMLMediaElement | null, time: number) {
+  if (el && Number.isFinite(el.duration) && el.duration > 0)
+    el.currentTime = time % el.duration;
+}
+
+function syncClip(video: HTMLVideoElement | null, time: number) {
+  if (!video || video.seeking || !video.duration) return;
+  const drift = Math.abs(video.currentTime - (time % video.duration));
+  if (Math.min(drift, video.duration - drift) > 0.14)
+    positionMedia(video, time);
+}
+
+type MediaFile = { url: string; name: string; file: File };
+
+function useVolume(initial: number) {
+  const [level, setLevel] = useState(initial);
+  const [last, setLast] = useState(initial);
+  function change(value: number) {
+    if (value) setLast(value);
+    setLevel(value);
+  }
+  return [level, change, last] as const;
+}
+
+function Volume({
+  label,
+  volume,
+  change,
+  restore,
+}: {
+  label: string;
+  volume: number;
+  change: (value: number) => void;
+  restore: number;
+}) {
+  return (
+    <div className="fv-volume">
+      <button
+        type="button"
+        aria-label={(volume ? "Bisukan " : "Aktifkan ") + label.toLowerCase()}
+        onClick={() => change(volume ? 0 : restore)}
+      >
+        {volume ? <Volume2 size={15} /> : <VolumeX size={15} />}
+      </button>
+      <label>
+        {label}
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={volume}
+          aria-label={"Volume " + label.toLowerCase()}
+          aria-valuetext={volume + "%"}
+          onChange={(e) => change(e.target.valueAsNumber)}
+        />
+      </label>
+      <output>{volume}%</output>
+    </div>
+  );
+}
 
 type Props = {
   trades: JournalTrade[];
@@ -47,7 +114,14 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
   const [position, setPosition] = useState(0);
   const [shade, setShade] = useState(45);
   const [background, setBackground] = useState<Design["background"]>("matrix");
-  const [file, setFile] = useState<{ url: string; name: string } | null>(null);
+  const [file, setFile] = useState<MediaFile | null>(null);
+  const [song, setSong] = useState<MediaFile | null>(null);
+  const [songLength, setSongLength] = useState(0);
+  const [songStart, setSongStart] = useState(0);
+  const [clipVolume, setClipVolume, restoreClip] = useVolume(80);
+  const [songVolume, setSongVolume, restoreSong] = useVolume(50);
+  const mixer = useRef<ReturnType<typeof createMixer> | null>(null);
+  const music = useRef<HTMLAudioElement>(null);
   const [length, setLength] = useState(0);
   const [offset, setOffset] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -55,15 +129,23 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
   const [error, setError] = useState("");
   const [recording, setRecording] = useState(false);
   const [result, setResult] = useState("");
-  const [mime, setMime] = useState(() => recordingFormat());
-  const ext = mime?.includes("mp4") ? "mp4" : "webm";
+  const [preferWebm, setPreferWebm] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null),
     canvas = useRef<HTMLCanvasElement>(null),
     clip = useRef<HTMLVideoElement>(null);
   const elapsed = useRef(0),
     job = useRef<AbortController | null>(null);
   const custom = background === "video";
-  const ready = !custom || length > 0;
+  const useClipAudio = custom && clipVolume > 0;
+  const useMusic = !!song && songVolume > 0;
+  const withAudio = useClipAudio || useMusic;
+  const sound = audioLabel(useClipAudio, useMusic);
+  const ready = (!custom || length > 0) && (!useMusic || songLength > 0);
+  const mime = useMemo(
+    () => recordingFormat(withAudio, preferWebm),
+    [withAudio, preferWebm],
+  );
+  const ext = mime?.includes("mp4") ? "mp4" : "webm";
   const design = useMemo(
     () =>
       recap && { recap, caption, accent, graph, position, shade, background },
@@ -85,6 +167,8 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       document.removeEventListener("visibilitychange", interrupt);
       job.current?.abort();
       job.current = null;
+      mixer.current?.close();
+      mixer.current = null;
       node.close();
     };
   }, []);
@@ -101,23 +185,72 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     [result],
   );
 
-  function seek(time: number, start = offset) {
-    elapsed.current = time;
-    setClock(time);
-    if (clip.current && length)
-      clip.current.currentTime = (start + time) % length;
+  useEffect(
+    () => () => {
+      if (song) URL.revokeObjectURL(song.url);
+    },
+    [song],
+  );
+
+  function prepareAudio() {
+    try {
+      mixer.current ??= createMixer();
+      void mixer.current
+        .resume()
+        .catch(() =>
+          setError("Tekan Putar pratinjau untuk mengaktifkan audio."),
+        );
+      return true;
+    } catch {
+      setError("Audio belum tersedia di browser ini. Coba Chrome atau Edge.");
+      return false;
+    }
   }
 
   useEffect(() => {
+    const graph = mixer.current;
+    if (!graph) return;
+    graph.clip.attach(clip.current);
+    graph.music.attach(music.current);
+  }, [file, song]);
+
+  useEffect(() => {
+    mixer.current?.clip.volume(custom ? clipVolume : 0);
+    mixer.current?.music.volume(songVolume);
+  }, [custom, clipVolume, songVolume, file, song]);
+
+  function seek(time: number, start = offset, musicStart = songStart) {
+    elapsed.current = time;
+    setClock(time);
+    positionMedia(clip.current, start + time);
+    positionMedia(music.current, musicStart + time);
+  }
+
+  const paintPreview = useEffectEvent(() => {
+    if (canvas.current && design)
+      drawFrame(
+        canvas.current,
+        design,
+        elapsed.current,
+        custom ? clip.current : null,
+      );
+  });
+  useEffect(() => {
+    if (!recording && !result && ready) paintPreview();
+  }, [design, ratio, recording, result, ready]);
+
+  const hasRecap = !!recap;
+  useEffect(() => {
     const target = canvas.current;
-    if (!design || !target || recording || result || !ready) return;
+    if (!hasRecap || !target || recording || result || !ready) return;
     const video = custom ? clip.current : null;
+    const audio = useMusic ? music.current : null;
     let token = 0,
       last = performance.now(),
       active = true,
       tenth = -1;
     function paint() {
-      if (target && design) drawFrame(target, design, elapsed.current, video);
+      paintPreview();
     }
     function tick(now: number) {
       if (now - last < 30) {
@@ -128,22 +261,28 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       last = now;
       if (elapsed.current >= duration) {
         elapsed.current = 0;
-        if (video) video.currentTime = offset;
+        positionMedia(video, offset);
+        positionMedia(audio, songStart);
       }
       if (Math.floor(elapsed.current * 10) !== tenth) {
         tenth = Math.floor(elapsed.current * 10);
         setClock(elapsed.current);
       }
+      syncClip(video, offset + elapsed.current);
       paint();
       token = requestAnimationFrame(tick);
     }
     paint();
     video?.addEventListener("seeked", paint);
     if (playing) {
-      video?.play().catch(() => {
+      positionMedia(video, offset + elapsed.current);
+      positionMedia(audio, songStart + elapsed.current);
+      Promise.all([video?.play(), audio?.play()]).catch(() => {
         if (active) {
           setPlaying(false);
-          setError("Video ini tidak dapat diputar. Coba MP4 atau WebM lain.");
+          setError(
+            "Tekan Putar pratinjau untuk mencoba lagi atau pilih file lain.",
+          );
         }
       });
       token = requestAnimationFrame(tick);
@@ -153,13 +292,17 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       cancelAnimationFrame(token);
       video?.removeEventListener("seeked", paint);
       video?.pause();
+      audio?.pause();
     };
   }, [
-    design,
+    hasRecap,
     custom,
     offset,
     duration,
-    ratio,
+    length,
+    useMusic,
+    songLength,
+    songStart,
     ready,
     playing,
     recording,
@@ -176,42 +319,80 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     setError("");
     seek(0);
     const video = custom ? clip.current : null;
+    const audio = useMusic ? music.current : null;
+    const graph = withAudio ? mixer.current : null;
     try {
+      if (withAudio && !graph) throw new Error("Audio unavailable");
+      graph?.monitor(false);
+      if (graph) await graph.resume();
       // Allow the preview effect to release the media element before recording.
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => resolve()),
       );
       if (controller.signal.aborted) return;
-      const render = async (type: string) => {
-        if (video) {
-          seek(0);
-          await video.play();
-        }
+      const clipBuffer =
+        useClipAudio && graph
+          ? await graph.clip.prepare(file?.file, length)
+          : null;
+      const songBuffer =
+        useMusic && graph
+          ? await graph.music.prepare(song?.file, songLength)
+          : null;
+      // A cold encoder can stall the first frames while audio continues.
+      // Restart once from zero if that happens, with the decoder already warm.
+      let restarted = false;
+      const record = async (type: string) => {
         controller.signal.throwIfAborted();
-        let tenth = -1;
+        seek(0);
+        await Promise.all([
+          video?.play(),
+          songBuffer ? undefined : audio?.play(),
+        ]);
+        controller.signal.throwIfAborted();
+        let tenth = -1,
+          previous = 0;
         return recordVideo(
           target,
           type,
           duration,
           (t) => {
-            drawFrame(target, design, t, video);
+            if (!restarted && previous < 2 && t - previous > 0.4)
+              throw new StartupStall();
+            previous = t;
+            if (!video || video.readyState >= 2)
+              drawFrame(target, design, t, video);
+            syncClip(video, offset + t);
             if (Math.floor(t * 10) !== tenth) {
               tenth = Math.floor(t * 10);
               setClock(t);
             }
           },
           controller.signal,
+          graph?.recordingTrack,
+          () => {
+            graph?.clip.start(clipBuffer, offset);
+            graph?.music.start(songBuffer, songStart);
+          },
         );
+      };
+      const render = async (type: string) => {
+        try {
+          return await record(type);
+        } catch (error) {
+          if (!(error instanceof StartupStall)) throw error;
+          restarted = true;
+          return record(type);
+        }
       };
       let blob: Blob;
       try {
         blob = await render(mime);
       } catch (failure) {
         // Some browsers advertise MP4 but cannot start a hardware H.264 encoder.
-        const fallback = recordingFormat(true);
+        const fallback = recordingFormat(withAudio, true);
         if (controller.signal.aborted || !mime.includes("mp4") || !fallback)
           throw failure;
-        setMime(fallback);
+        setPreferWebm(true);
         blob = await render(fallback);
       }
       if (!controller.signal.aborted) setResult(URL.createObjectURL(blob));
@@ -224,6 +405,10 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       }
     } finally {
       video?.pause();
+      audio?.pause();
+      graph?.clip.stop();
+      graph?.music.stop();
+      graph?.monitor(true);
       if (job.current === controller) {
         job.current = null;
         setRecording(false);
@@ -289,7 +474,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                 ref={clip}
                 src={file.url}
                 playsInline
-                muted
+                muted={!useClipAudio}
                 loop
                 preload="auto"
                 onLoadedData={(e) => {
@@ -313,12 +498,41 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                 }}
               />
             )}
+            {song && (
+              <audio
+                key={song.url}
+                ref={music}
+                src={song.url}
+                preload="auto"
+                loop
+                onLoadedData={(e) => {
+                  const seconds = e.currentTarget.duration;
+                  if (Number.isFinite(seconds) && seconds > 0)
+                    setSongLength(seconds);
+                  else {
+                    setSong(null);
+                    setError("Durasi musik tidak terbaca. Pilih file lain.");
+                  }
+                }}
+                onError={() => {
+                  job.current?.abort();
+                  setSong(null);
+                  setSongLength(0);
+                  setError(
+                    "Musik tidak bisa dibaca. Coba MP3, WAV, atau M4A lain.",
+                  );
+                }}
+              />
+            )}
             {!result && (
               <div className="fv-transport">
                 <button
                   disabled={recording || !ready}
                   aria-label={playing ? "Jeda pratinjau" : "Putar pratinjau"}
-                  onClick={() => setPlaying(!playing)}
+                  onClick={() => {
+                    if (!playing && withAudio) prepareAudio();
+                    setPlaying(!playing);
+                  }}
                 >
                   {playing ? <Pause /> : <Play />}
                 </button>
@@ -326,6 +540,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                   disabled={recording || !ready}
                   aria-label="Ulangi pratinjau"
                   onClick={() => {
+                    if (withAudio) prepareAudio();
                     seek(0);
                     setPlaying(true);
                   }}
@@ -344,8 +559,8 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
               <div className="fv-done">
                 <h3>Video siap</h3>
                 <p>
-                  {width} × {height} · {duration} detik · {ext.toUpperCase()} ·
-                  Tanpa audio
+                  {width} × {height} · {duration} detik · {ext.toUpperCase()} ·{" "}
+                  {sound}
                 </p>
                 <a
                   className="fv-export"
@@ -466,10 +681,12 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                           setLength(0);
                           setOffset(0);
                           setError("");
+                          if (!prepareAudio()) setClipVolume(0);
                           setBackground("video");
                           setPlaying(true);
                           seek(0);
                           setFile({
+                            file: next,
                             url: URL.createObjectURL(next),
                             name: next.name,
                           });
@@ -512,6 +729,92 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                       <p>Klip mengisi layar dan diulang jika lebih pendek.</p>
                     </>
                   )}
+
+                  <div className="fv-audio-head">
+                    <h3>Audio</h3>
+                    <label className="fv-file">
+                      <Music2 size={15} />
+                      {song ? "Ganti musik" : "Pilih musik"}
+                      <input
+                        type="file"
+                        accept="audio/*"
+                        aria-label="Pilih musik"
+                        onChange={(e) => {
+                          const next = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!next) return;
+                          setError("");
+                          if (!prepareAudio()) return;
+                          seek(0);
+                          setSongLength(0);
+                          setSongStart(0);
+                          setSongVolume(songVolume || 50);
+                          setSong({
+                            file: next,
+                            url: URL.createObjectURL(next),
+                            name: next.name,
+                          });
+                          setPlaying(true);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {custom && (
+                    <Volume
+                      label="Suara video"
+                      volume={clipVolume}
+                      change={setClipVolume}
+                      restore={restoreClip}
+                    />
+                  )}
+                  {song && (
+                    <>
+                      <div className="fv-song">
+                        <span title={song.name}>{song.name}</span>
+                        <button
+                          type="button"
+                          aria-label="Hapus musik"
+                          onClick={() => {
+                            setSong(null);
+                            setSongStart(0);
+                            setSongLength(0);
+                            setError("");
+                          }}
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                      <Volume
+                        label="Musik"
+                        volume={songVolume}
+                        change={setSongVolume}
+                        restore={restoreSong}
+                      />
+                      {songLength > 0 && (
+                        <label>
+                          Mulai musik · {songStart.toFixed(1)}s
+                          <input
+                            type="range"
+                            min={0}
+                            max={Math.max(0, songLength - 0.1)}
+                            step={0.1}
+                            value={songStart}
+                            onChange={(e) => {
+                              setSongStart(+e.target.value);
+                              seek(0, offset, +e.target.value);
+                            }}
+                          />
+                        </label>
+                      )}
+                    </>
+                  )}
+                  <p>
+                    {song
+                      ? "Musik yang lebih pendek akan diulang."
+                      : custom
+                        ? "Atur suara asli klip atau campur dengan musik."
+                        : "Tambahkan musik dari perangkatmu."}
+                  </p>
 
                   <h3>Tampilan</h3>
                   <div className="fv-row">
@@ -582,10 +885,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                     {recording
                       ? "Biarkan tab ini terbuka sampai selesai."
                       : mime
-                        ? width +
-                          " × " +
-                          height +
-                          " · Tanpa audio · Diproses di perangkatmu"
+                        ? width + " × " + height + " · " + sound + " · Lokal"
                         : "Browser ini belum mendukung ekspor video."}
                   </p>
                   {error && <p role="alert">{error}</p>}

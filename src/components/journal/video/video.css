@@ -260,3 +260,53 @@ dialog.fj-video .fv-export {
     z-index: 2;
   }
 }
+
+.fv-audio-head,
+.fv-volume,
+.fv-song {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fv-audio-head {
+  padding-top: 12px;
+  margin-top: 4px;
+  border-top: 1px solid #292b2f;
+  justify-content: space-between;
+}
+.fj-video .fv-audio-head .fv-file {
+  flex: none;
+}
+.fj-video .fv-volume button,
+.fj-video .fv-song button {
+  min-height: 30px;
+  width: 30px;
+  flex: none;
+  padding: 0;
+  border-radius: 8px;
+}
+.fv-volume label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+.fv-volume output {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  min-width: 36px;
+  color: #acd1ff;
+  text-align: right;
+}
+.fv-song {
+  border-radius: 10px;
+  background: #1b2029;
+  color: #cbdffa;
+  padding: 4px 5px 4px 12px;
+  font-size: 12px;
+}
+.fv-song span {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
