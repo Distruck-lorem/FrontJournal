@@ -340,7 +340,6 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
           : null;
       // A cold encoder can stall the first frames while audio continues.
       // Restart once from zero if that happens, with the decoder already warm.
-      let restarted = false;
       const record = async (type: string) => {
         controller.signal.throwIfAborted();
         seek(0);
@@ -350,17 +349,18 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
         ]);
         controller.signal.throwIfAborted();
         let tenth = -1,
-          previous = 0;
+          lastFrame = 0;
         return recordVideo(
           target,
           type,
           duration,
           (t) => {
-            if (!restarted && previous < 2 && t - previous > 0.4)
-              throw new StartupStall();
-            previous = t;
-            if (!video || video.readyState >= 2)
+            // The timer can keep ticking even if the video decoder blocks a seek.
+            if (lastFrame < 2 && t - lastFrame > 0.4) throw new StartupStall();
+            if (!video || video.readyState >= 2) {
               drawFrame(target, design, t, video);
+              lastFrame = t;
+            }
             syncClip(video, offset + t);
             if (Math.floor(t * 10) !== tenth) {
               tenth = Math.floor(t * 10);
@@ -380,7 +380,10 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
           return await record(type);
         } catch (error) {
           if (!(error instanceof StartupStall)) throw error;
-          restarted = true;
+          video?.pause();
+          audio?.pause();
+          graph?.clip.stop();
+          graph?.music.stop();
           return record(type);
         }
       };
