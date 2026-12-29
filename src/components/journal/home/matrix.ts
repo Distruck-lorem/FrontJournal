@@ -1,5 +1,5 @@
 import { dotRenderer } from "./dot-renderer";
-import { heroLayout } from "./hero-layout";
+import { defaultImage, heroLayout } from "./hero-layout";
 import { matrixPointer } from "./matrix-pointer";
 
 // Each scene owns one animation loop. All coordinates are CSS pixels.
@@ -31,11 +31,13 @@ export function mountMatrix(
   initial: Effects,
   initialPause: boolean,
   initialDots: boolean,
+  initialSize: number,
   onFailure: () => void,
 ) {
+  let zoom = initialSize / 100;
   let dots = dotRenderer(fallback);
   const hero = new Image();
-  const custom = Boolean(image) && image !== "/obsidian/gallery/911-graphite.webp";
+  const custom = Boolean(image) && image !== defaultImage;
   let { speed, brightness, pointerOn, transmission, left, right } = initial;
   let covered = false,
     paused = initialPause,
@@ -258,9 +260,21 @@ export function mountMatrix(
     a.globalCompositeOperation = "destination-in";
     a.fillStyle = a.createPattern(tile, "repeat")!;
     a.fillRect(0, 0, word.width, word.height);
-    env = bitmap(w * dpr, h * dpr);
+    // Only diffuse shadows live on this layer. Keep it cheap to repaint while dragging.
+    const shadowScale = Math.min(1, 960 / w, 640 / h);
+    env = bitmap(w * shadowScale, h * shadowScale);
+    car = bitmap(photo.width, photo.height + mirror.height + dpr);
+    composeCar();
+    previousDx = previousTitle = previousAlpha = NaN;
+    field.replaceChildren(env, word, dots.canvas, car);
+    field.setAttribute("aria-label", name + " dengan gelombang titik monokrom");
+    positionPhoto();
+  }
+  function positionPhoto() {
+    // Reuse the cached photo and particle samples instead of restarting the intro.
+    ({ cw, ch, x, y } = heroLayout(w, h, bounds[2] / bounds[3], zoom));
     const g = env.getContext("2d")!;
-    g.scale(dpr, dpr);
+    g.setTransform(env.width / w, 0, 0, env.height / h, 0, 0);
     g.fillStyle = "#030303";
     g.fillRect(0, 0, w, h);
     function halo(
@@ -287,15 +301,10 @@ export function mountMatrix(
     if (!custom)
       for (const f of [0.2, 0.807])
         halo(x + cw * f, y + ch, cw * 0.125, ch * 0.031, "#000");
-    car = bitmap(photo.width, photo.height + mirror.height + dpr);
     car.style.left = (100 * x) / w + "%";
     car.style.top = (100 * y) / h + "%";
     car.style.width = (100 * cw) / w + "%";
-    car.style.height = (100 * car.height) / (dpr * h) + "%";
-    composeCar();
-    previousDx = previousTitle = previousAlpha = NaN;
-    field.replaceChildren(env, word, dots.canvas, car);
-    field.setAttribute("aria-label", name + " dengan gelombang titik monokrom");
+    car.style.height = (100 * car.height * zoom) / (dpr * h) + "%";
     draw();
   }
   // Merge the reflection, body and highlights only when the artwork or glass changes.
@@ -411,7 +420,7 @@ export function mountMatrix(
         point(
           x + dx + mx,
           y + dy + my,
-          size * 0.55,
+          size * zoom * 0.55,
           clamp(power * (1 - alpha) * (0.12 + 0.88 * q) * 1.35),
         );
       }
@@ -471,7 +480,7 @@ export function mountMatrix(
     if (!w || !h || Math.abs(width / w - height / h) > 0.25) setup();
     else resizeTimer = window.setTimeout(setup, 90);
   });
-  hero.src = image || "/obsidian/gallery/911-graphite.webp";
+  hero.src = image || defaultImage;
   Promise.all([
     hero.decode(),
     document.fonts.load("810 140px FJWide").catch(() => []),
@@ -504,6 +513,11 @@ export function mountMatrix(
       if (ready && car && recolor) dots.colors(left, right);
       if (paused) draw();
       syncPlayback();
+    },
+    resizePhoto(percent: number) {
+      zoom = percent / 100;
+      elapsed = Math.max(3, elapsed);
+      if (ready && car) positionPhoto();
     },
     setCovered(value: boolean) {
       covered = value;

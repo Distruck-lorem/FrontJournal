@@ -48,6 +48,12 @@ import { AccountDirectory } from "../AccountPicker";
 import type { ScopeControl } from "@/lib/journal-scope";
 import type { WorkspaceTab } from "../JournalApp";
 import { dashboardStats, nyDay, type Days } from "./metrics";
+import {
+  maxPhotoSize,
+  minPhotoSize,
+  photoSizeKey,
+  validPhotoSize,
+} from "./hero-layout";
 import { GoalGallery, validImage } from "./GoalGallery";
 import {
   defaultEffects,
@@ -246,6 +252,12 @@ export function Home({
   const { selectedAccountId: accountId, accountOptions } = scope;
   const key = "fj:home:v1:" + userId + ":";
   const [item, setItem] = useState(() => readGoal(key + "goal"));
+  const [sizes, setSizes] = useState<Record<string, number>>(() =>
+    read(key + "photoSizes", {}),
+  );
+  const sizeKey = useMemo(() => photoSizeKey(item.image), [item.image]);
+  const photoSize = validPhotoSize(sizes[sizeKey]);
+  const [sizeError, setSizeError] = useState(false);
   const [effects, setEffects] = useState(() => readEffects(key + "effects"));
   const [masked, mask] = useState(() => read(key + "private", false));
   const [days, setDays] = useState<Days>(() => read<Days>(key + "days", "all"));
@@ -287,6 +299,12 @@ export function Home({
       return false;
     }
   }
+  function resizePhoto(percent: number) {
+    const next = { ...sizes, [sizeKey]: percent };
+    setSizes(next);
+    engine.current?.resizePhoto(percent);
+    setSizeError(!save("photoSizes", next));
+  }
   const create = useEffectEvent(() =>
     mountMatrix(
       field.current!,
@@ -295,6 +313,7 @@ export function Home({
       effects,
       paused,
       dots,
+      photoSize,
       () => fail("Visual gagal dimuat. Coba kembalikan gambar awal."),
     ),
   );
@@ -571,26 +590,55 @@ export function Home({
         </section>
         <section id="stage" aria-label="Target pribadi">
           <div ref={field} id="field" role="img" aria-label={item.name} />
+          {sizeError && (
+            <p className="size-warning" role="alert">
+              Ukuran foto hanya berlaku untuk sesi ini. Penyimpanan browser penuh atau diblokir.
+            </p>
+          )}
           {error && panel === null && <p role="alert">{error}</p>}
         </section>
         <footer className="shell" id="foot">
           <div className="footInner">
-            <button
-              className="item"
-              aria-label="Edit target pribadi"
-              onClick={() => startPanel("goal")}
-            >
-              <span className="row eyebrow">
-                <Target />
-                Target pribadi
-              </span>
-              <span className="row">
-                <span id="itemName">{item.name}</span>
-                <span className="edit">
-                  <Pencil />
+            <div className="target-controls">
+              <button
+                className="item"
+                aria-label="Edit target pribadi"
+                onClick={() => startPanel("goal")}
+              >
+                <span className="row eyebrow">
+                  <Target />
+                  Target pribadi
                 </span>
-              </span>
-            </button>
+                <span className="row">
+                  <span id="itemName">{item.name}</span>
+                  <span className="edit">
+                    <Pencil />
+                  </span>
+                </span>
+              </button>
+              <div className="photo-size">
+                <label htmlFor="photo-size">Ukuran foto</label>
+                <input
+                  id="photo-size"
+                  type="range"
+                  min={minPhotoSize}
+                  max={maxPhotoSize}
+                  value={photoSize}
+                  aria-valuetext={photoSize + "%"}
+                  onChange={(e) => resizePhoto(e.currentTarget.valueAsNumber)}
+                />
+                <output htmlFor="photo-size">{photoSize}%</output>
+                <button
+                  type="button"
+                  aria-label="Reset ukuran foto ke 100%"
+                  title="Reset ukuran foto ke 100%"
+                  disabled={photoSize === 100}
+                  onClick={() => resizePhoto(100)}
+                >
+                  <RotateCcw />
+                </button>
+              </div>
+            </div>
             <button
               id="progress"
               aria-label="Progres payout dan target"

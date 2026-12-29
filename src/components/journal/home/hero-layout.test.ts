@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { heroLayout } from "./hero-layout";
+import {
+  defaultImage,
+  heroLayout,
+  photoSizeKey,
+  validPhotoSize,
+} from "./hero-layout";
 
 describe("Dashboard artwork", () => {
   it("gives the P1 more height without shrinking the wide 911", () => {
@@ -27,4 +32,50 @@ describe("Dashboard artwork", () => {
       expect(y + ch).toBeLessThan(h * 0.9);
     }
   });
+});
+
+describe("Per-image sizing", () => {
+  it("shares the default 911 preference with the gallery selection", () => {
+    expect(photoSizeKey("")).toEqual(photoSizeKey(defaultImage));
+    expect(photoSizeKey("")).not.toEqual(
+      photoSizeKey("/obsidian/gallery/hillside.webp"),
+    );
+  });
+
+  it("distinguishes uploads without storing their data in the key", () => {
+    const prefix = "data:image/webp;base64," + "ABCD".repeat(500);
+    const key = photoSizeKey(prefix + "a");
+    expect(key).toBe(photoSizeKey(prefix + "a"));
+    expect(key).not.toBe(photoSizeKey(prefix + "b"));
+    expect(key).not.toContain("data:");
+    expect(key.length).toBeLessThan(50);
+  });
+
+  it("ignores invalid stored sizes", () => {
+    for (const n of [49, 151, NaN, Infinity, 80.5])
+      expect(validPhotoSize(n)).toBe(100);
+    for (const n of [50, 93, 150]) expect(validPhotoSize(n)).toBe(n);
+  });
+
+  it.each([0.5, 0.87, 1.15, 1.5])(
+    "applies %sx to both dimensions and keeps the subject centered",
+    (zoom) => {
+      for (const [w, h, ratio] of [
+        [1280, 404, 2.097],
+        [390, 290, 3.314],
+        [900, 500, 0.6],
+      ]) {
+        const base = heroLayout(w, h, ratio);
+        const scaled = heroLayout(w, h, ratio, zoom);
+        expect(scaled.cw).toBeCloseTo(base.cw * zoom);
+        expect(scaled.ch).toBeCloseTo(base.ch * zoom);
+        expect(scaled.x * 2 + scaled.cw).toBeCloseTo(w);
+        if (scaled.ch > h) expect(scaled.y * 2 + scaled.ch).toBeCloseTo(h);
+        else {
+          expect(scaled.y).toBeGreaterThanOrEqual(0);
+          expect(scaled.y + scaled.ch).toBeLessThanOrEqual(h);
+        }
+      }
+    },
+  );
 });
