@@ -1,0 +1,676 @@
+[
+  {
+    "id": "911-graphite",
+    "name": "Porsche 911 GT3 RS",
+    "category": "Mobil"
+  },
+  {
+    "id": "hillside",
+    "name": "Hillside Mansion",
+    "category": "Mansion"
+  },
+  {
+    "id": "platinum",
+    "name": "Platinum Automatic",
+    "category": "Jam"
+  },
+  {
+    "id": "911-classic",
+    "name": "911 GT3 RS Classic",
+    "category": "Mobil"
+  },
+  {
+    "id": "mclaren-p1",
+    "name": "McLaren P1",
+    "category": "Mobil",
+    "credit": {
+      "by": "Axion23 (original) Tony Patt (cropped)",
+      "link": "https://commons.wikimedia.org/wiki/File:McLaren_P1.jpg",
+      "lic": "CC BY 2.0",
+      "license": "https://creativecommons.org/licenses/by/2.0"
+    }
+  },
+  {
+    "id": "lexus-lfa",
+    "name": "Lexus LFA",
+    "category": "Mobil",
+    "credit": {
+      "by": "Tennen-Gas",
+      "link": "https://commons.wikimedia.org/wiki/File:Lexus_LFA_001.JPG",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    }
+  },
+  {
+    "id": "porsche-911-gt3",
+    "name": "Porsche 911 GT3",
+    "category": "Mobil",
+    "credit": {
+      "by": "Alexander Migl",
+      "link": "https://commons.wikimedia.org/wiki/File:Porsche_992_GT3_1X7A0323.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "ferrari-daytona-sp3",
+    "name": "Ferrari Daytona SP3",
+    "category": "Mobil",
+    "credit": {
+      "by": "Prova MO",
+      "link": "https://commons.wikimedia.org/wiki/File:Ferrari_Daytona_SP3_front_side_at_CF_2022.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "ferrari-sf90-stradale",
+    "name": "Ferrari SF90 Stradale",
+    "category": "Mobil",
+    "credit": {
+      "by": "Alexandre Prevot from Nancy, France",
+      "link": "https://commons.wikimedia.org/wiki/File:Red_2019_Ferrari_SF90_Stradale_(48264238897)_(cropped).jpg",
+      "lic": "CC BY-SA 2.0",
+      "license": "https://creativecommons.org/licenses/by-sa/2.0"
+    }
+  },
+  {
+    "id": "lamborghini-aventador",
+    "name": "Lamborghini Aventador",
+    "category": "Mobil",
+    "credit": {
+      "by": "Calreyn88",
+      "link": "https://commons.wikimedia.org/wiki/File:Lamborghini_Aventador_S_(44554).jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "mclaren-720s",
+    "name": "McLaren 720S",
+    "category": "Mobil",
+    "credit": {
+      "by": "Vauxford",
+      "link": "https://commons.wikimedia.org/wiki/File:2018_McLaren_720S_V8_S-A_4.0.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "lamborghini-huracan",
+    "name": "Lamborghini Huracán",
+    "category": "Mobil",
+    "credit": {
+      "by": "MrWalkr",
+      "link": "https://commons.wikimedia.org/wiki/File:2017_Lamborghini_Huracan_LP610.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "audi-r8",
+    "name": "Audi R8",
+    "category": "Mobil",
+    "credit": {
+      "by": "Vauxford",
+      "link": "https://commons.wikimedia.org/wiki/File:2018_Audi_R8_Coupe_V10_plus_Front.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "porsche-918-spyder",
+    "name": "Porsche 918 Spyder",
+    "category": "Mobil",
+    "credit": {
+      "by": "MrWalkr",
+      "link": "https://commons.wikimedia.org/wiki/File:2015_Porsche_918_Spyder_Platinum_Silver_Metallic_SCD_24.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "bugatti-chiron",
+    "name": "Bugatti Chiron",
+    "category": "Mobil",
+    "credit": {
+      "by": "Calreyn88",
+      "link": "https://commons.wikimedia.org/wiki/File:Bugatti_Chiron_1.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "koenigsegg-agera",
+    "name": "Koenigsegg Agera",
+    "category": "Mobil",
+    "credit": {
+      "by": "MrWalkr",
+      "link": "https://commons.wikimedia.org/wiki/File:Agera_RST_Koenigsegg.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "aston-martin-dbs-superleggera",
+    "name": "Aston Martin DBS Superleggera",
+    "category": "Mobil",
+    "credit": {
+      "by": "Vauxford",
+      "link": "https://commons.wikimedia.org/wiki/File:2018_Aston_Martin_DBS_Superleggera_V12_Automatic_5.2_Front.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "ferrari-812-superfast",
+    "name": "Ferrari 812 Superfast",
+    "category": "Mobil",
+    "credit": {
+      "by": "Vauxford",
+      "link": "https://commons.wikimedia.org/wiki/File:2019_Ferrari_812_Superfast_S-A_6.5.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "ferrari-f8",
+    "name": "Ferrari F8",
+    "category": "Mobil",
+    "credit": {
+      "by": "Sam N",
+      "link": "https://commons.wikimedia.org/wiki/File:2020_Ferrari_F8_Tributo_3.9.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "bentley-continental-gt",
+    "name": "Bentley Continental GT",
+    "category": "Mobil",
+    "credit": {
+      "by": "Alexandre Prevot from Nancy, France",
+      "link": "https://commons.wikimedia.org/wiki/File:Bentley_Continental_GT_First_Edition_(49919050697)_(cropped)_(cropped).jpg",
+      "lic": "CC BY-SA 2.0",
+      "license": "https://creativecommons.org/licenses/by-sa/2.0"
+    }
+  },
+  {
+    "id": "maserati-mc20",
+    "name": "Maserati MC20",
+    "category": "Mobil",
+    "credit": {
+      "by": "Alexander Migl",
+      "link": "https://commons.wikimedia.org/wiki/File:Maserati_MC20_IAA_2021_1X7A0087.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "lamborghini-countach-lpi-800-4",
+    "name": "Lamborghini Countach LPI 800-4",
+    "category": "Mobil",
+    "credit": {
+      "by": "MrWalkr",
+      "link": "https://commons.wikimedia.org/wiki/File:2022_Lamborghini_Countach.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "ferrari-488",
+    "name": "Ferrari 488",
+    "category": "Mobil",
+    "credit": {
+      "by": "Vauxford",
+      "link": "https://commons.wikimedia.org/wiki/File:2018_Ferrari_488_GTB_Spider_S-A_3.9_Front.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "mercedes-amg-gt",
+    "name": "Mercedes-AMG GT",
+    "category": "Mobil",
+    "credit": {
+      "by": "Thesupermat",
+      "link": "https://commons.wikimedia.org/wiki/File:Festival_automobile_international_2015_-_Mercedes_AMG_GT_-_003.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "porsche-taycan",
+    "name": "Porsche Taycan",
+    "category": "Mobil",
+    "credit": {
+      "by": "Vauxford",
+      "link": "https://commons.wikimedia.org/wiki/File:2020_Porsche_Taycan_4S_79kWh_Front.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "nissan-gt-r",
+    "name": "Nissan GT-R",
+    "category": "Mobil",
+    "credit": {
+      "by": "OSX",
+      "link": "https://commons.wikimedia.org/wiki/File:2009-2010_Nissan_GT-R_(R35)_coupe_01.jpg",
+      "lic": "Public domain"
+    }
+  },
+  {
+    "id": "ferrari-f40",
+    "name": "Ferrari F40",
+    "category": "Mobil",
+    "credit": {
+      "by": "Will ainsworth",
+      "link": "https://commons.wikimedia.org/wiki/File:F40_Ferrari_20090509.jpg",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    }
+  },
+  {
+    "id": "pagani-zonda",
+    "name": "Pagani Zonda",
+    "category": "Mobil",
+    "credit": {
+      "by": "Alexander Migl",
+      "link": "https://commons.wikimedia.org/wiki/File:Pagani_Zonda_C12_%27chassis_001%27_Genf_2019_1Y7A5539.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "rolls-royce-phantom-viii",
+    "name": "Rolls-Royce Phantom VIII",
+    "category": "Mobil",
+    "credit": {
+      "by": "Vauxford",
+      "link": "https://commons.wikimedia.org/wiki/File:2019_Rolls-Royce_Phantom_V12_Automatic_6.75.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "koenigsegg-jesko",
+    "name": "Koenigsegg Jesko",
+    "category": "Mobil",
+    "credit": {
+      "by": "Matti Blume",
+      "link": "https://commons.wikimedia.org/wiki/File:GIMS_2019,_Le_Grand-Saconnex_(GIMS0833).jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "stahl-house",
+    "name": "Stahl House",
+    "category": "Mansion",
+    "credit": {
+      "by": "Ovs at English Wikipedia",
+      "link": "https://commons.wikimedia.org/wiki/File:Case_Study_House_No._22.JPG",
+      "lic": "Public domain"
+    }
+  },
+  {
+    "id": "kaufmann-desert-house",
+    "name": "Kaufmann Desert House",
+    "category": "Mansion",
+    "credit": {
+      "by": "Pmeulbroek",
+      "link": "https://commons.wikimedia.org/wiki/File:Kaufman_Desert_Home.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "fallingwater",
+    "name": "Fallingwater",
+    "category": "Mansion",
+    "credit": {
+      "by": "lachrimae72",
+      "link": "https://commons.wikimedia.org/wiki/File:Fallingwater3.jpg",
+      "lic": "CC0",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    }
+  },
+  {
+    "id": "villa-del-balbianello",
+    "name": "Villa del Balbianello",
+    "category": "Mansion",
+    "credit": {
+      "by": "Emibuzz",
+      "link": "https://commons.wikimedia.org/wiki/File:Tremezzina_-_Villa_del_Balbianello_-_2024-09-08_16-26-39_007.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "villa-ephrussi-de-rothschild",
+    "name": "Villa Ephrussi de Rothschild",
+    "category": "Mansion",
+    "credit": {
+      "by": "Berthold Werner",
+      "link": "https://commons.wikimedia.org/wiki/File:Villa_Ephrussi_de_Rothschild_BW_2011-06-10_11-24-41.JPG",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    }
+  },
+  {
+    "id": "vaux-le-vicomte",
+    "name": "Vaux-le-Vicomte",
+    "category": "Mansion",
+    "credit": {
+      "by": "Jean-Pol GRANDMONT",
+      "link": "https://commons.wikimedia.org/wiki/File:0_Maincy_-_Ch%C3%A2teau_de_Vaux-le-Vicomte_(2).JPG",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    }
+  },
+  {
+    "id": "the-breakers",
+    "name": "The Breakers",
+    "category": "Mansion",
+    "credit": {
+      "by": "User:Itub",
+      "link": "https://commons.wikimedia.org/wiki/File:Breakers_01.jpg",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0/"
+    }
+  },
+  {
+    "id": "biltmore-estate",
+    "name": "Biltmore Estate",
+    "category": "Mansion",
+    "credit": {
+      "by": "Blake Lewis",
+      "link": "https://commons.wikimedia.org/wiki/File:Biltmore_Estate,_2012.jpg",
+      "lic": "CC BY-SA 2.0",
+      "license": "https://creativecommons.org/licenses/by-sa/2.0"
+    }
+  },
+  {
+    "id": "rosecliff",
+    "name": "Rosecliff",
+    "category": "Mansion",
+    "credit": {
+      "by": "n ole",
+      "link": "https://commons.wikimedia.org/wiki/File:Rosecliff_(1308020662).jpg",
+      "lic": "CC BY 2.0",
+      "license": "https://creativecommons.org/licenses/by/2.0"
+    }
+  },
+  {
+    "id": "vizcaya-museum-and-gardens",
+    "name": "Vizcaya Museum and Gardens",
+    "category": "Mansion",
+    "credit": {
+      "by": "Averette",
+      "link": "https://commons.wikimedia.org/wiki/File:Villa_Vizcaya_20110228.jpg",
+      "lic": "CC BY 3.0",
+      "license": "https://creativecommons.org/licenses/by/3.0"
+    }
+  },
+  {
+    "id": "farnsworth-house",
+    "name": "Farnsworth House",
+    "category": "Mansion",
+    "credit": {
+      "by": "Victor Grigas",
+      "link": "https://commons.wikimedia.org/wiki/File:Farnsworth_House_by_Mies_Van_Der_Rohe_-_exterior-8.jpg",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    }
+  },
+  {
+    "id": "lyndhurst-estate",
+    "name": "Lyndhurst",
+    "category": "Mansion",
+    "credit": {
+      "by": "Elisa.rolle",
+      "link": "https://commons.wikimedia.org/wiki/File:Lyndhurst_(mansion).jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "the-elms-newport-rhode-island",
+    "name": "The Elms",
+    "category": "Mansion",
+    "credit": {
+      "by": "Marco Almbauer",
+      "link": "https://commons.wikimedia.org/wiki/File:The_Elms_-_Rhode_Island.jpg",
+      "lic": "CC0",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    }
+  },
+  {
+    "id": "waddesdon-manor",
+    "name": "Waddesdon Manor",
+    "category": "Mansion",
+    "credit": {
+      "by": "DeFacto",
+      "link": "https://commons.wikimedia.org/wiki/File:Waddesdon_Manor_north_west_2016.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "ennis-house",
+    "name": "Ennis House",
+    "category": "Mansion",
+    "credit": {
+      "by": "Badbldrnr26",
+      "link": "https://commons.wikimedia.org/wiki/File:Ennis_House_aerial_view_Los_Angeles.jpg",
+      "lic": "CC BY 4.0",
+      "license": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "villa-pisani-stra",
+    "name": "Villa Pisani, Stra",
+    "category": "Mansion",
+    "credit": {
+      "by": "Didier Descouens",
+      "link": "https://commons.wikimedia.org/wiki/File:Citt%C3%A0_di_Stra_-_Villa_Pisani_-_Facciata_45.407738,12.013244.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "villa-mairea",
+    "name": "Villa Mairea",
+    "category": "Mansion",
+    "credit": {
+      "by": "Ninara from Helsinki, Finland",
+      "link": "https://commons.wikimedia.org/wiki/File:4Y1A7841_Alvar_Aalto,_Finland_(26710745140).jpg",
+      "lic": "CC BY 2.0",
+      "license": "https://creativecommons.org/licenses/by/2.0"
+    }
+  },
+  {
+    "id": "oheka-castle",
+    "name": "Oheka Castle",
+    "category": "Mansion",
+    "credit": {
+      "by": "OhekaCastleNY",
+      "link": "https://commons.wikimedia.org/wiki/File:OHEKA_CASTLE_exterior_view_2.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "villa-olmo",
+    "name": "Villa Olmo",
+    "category": "Mansion",
+    "credit": {
+      "by": "Maurizio Moro5153",
+      "link": "https://commons.wikimedia.org/wiki/File:Villa_Olmo_Riflessa.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "villa-d-este-cernobbio",
+    "name": "Villa d'Este, Cernobbio",
+    "category": "Mansion",
+    "credit": {
+      "by": "Ikreis",
+      "link": "https://commons.wikimedia.org/wiki/File:Villa_d%27Este_Aerial_Photo.jpg",
+      "lic": "CC BY 4.0",
+      "license": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "rolex-cosmograph-daytona",
+    "name": "Rolex Cosmograph Daytona",
+    "category": "Jam",
+    "credit": {
+      "by": "Sealobo at English Wikipedia",
+      "link": "https://commons.wikimedia.org/wiki/File:Daytona116509.jpg",
+      "lic": "Public domain"
+    }
+  },
+  {
+    "id": "chronograph",
+    "name": "Chronograph",
+    "category": "Jam",
+    "credit": {
+      "by": "Torsten Bolten",
+      "link": "https://commons.wikimedia.org/wiki/File:OMEGA-Speedmaster-Professional-Front_(cropped).jpg",
+      "lic": "Public domain"
+    }
+  },
+  {
+    "id": "grand-seiko",
+    "name": "Grand Seiko",
+    "category": "Jam",
+    "credit": {
+      "by": "Faustine seiko",
+      "link": "https://commons.wikimedia.org/wiki/File:Grand_Seiko_SBGA011.jpg",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    }
+  },
+  {
+    "id": "cartier-tank",
+    "name": "Cartier Tank",
+    "category": "Jam",
+    "credit": {
+      "by": "Guy Sie",
+      "link": "https://commons.wikimedia.org/wiki/File:Cartier_Tank.jpg",
+      "lic": "CC BY-SA 2.0",
+      "license": "https://creativecommons.org/licenses/by-sa/2.0"
+    }
+  },
+  {
+    "id": "rolex-datejust",
+    "name": "Rolex Datejust",
+    "category": "Jam",
+    "credit": {
+      "by": "ajay_suresh",
+      "link": "https://commons.wikimedia.org/wiki/File:Rolex_Datejust_126234.jpg",
+      "lic": "CC BY 2.0",
+      "license": "https://creativecommons.org/licenses/by/2.0"
+    }
+  },
+  {
+    "id": "omega-speedmaster",
+    "name": "Omega Speedmaster",
+    "category": "Jam",
+    "credit": {
+      "by": "Shane Lin",
+      "link": "https://commons.wikimedia.org/wiki/File:Vintage_Omega_Speedmaster_%22Pre-moon%22.jpg",
+      "lic": "CC BY-SA 2.0",
+      "license": "https://creativecommons.org/licenses/by-sa/2.0"
+    }
+  },
+  {
+    "id": "breitling-navitimer",
+    "name": "Breitling Navitimer",
+    "category": "Jam",
+    "credit": {
+      "by": "Torsten Bolten",
+      "link": "https://commons.wikimedia.org/wiki/File:Breitling_Navitimer_slide_rule.jpg",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    }
+  },
+  {
+    "id": "patek-philippe-calatrava",
+    "name": "Patek Philippe Calatrava",
+    "category": "Jam",
+    "credit": {
+      "by": "User:Jeff Muscato",
+      "link": "https://commons.wikimedia.org/wiki/File:Calatrava1.jpg",
+      "lic": "Public domain"
+    }
+  },
+  {
+    "id": "rolex-sea-dweller",
+    "name": "Rolex Sea-Dweller",
+    "category": "Jam",
+    "credit": {
+      "by": "John Torcasio",
+      "link": "https://commons.wikimedia.org/wiki/File:Rolex_Sea_Dweller_16600.jpg",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    }
+  },
+  {
+    "id": "rolex-explorer-ii",
+    "name": "Rolex Explorer II",
+    "category": "Jam",
+    "credit": {
+      "by": "Clyde94",
+      "link": "https://commons.wikimedia.org/wiki/File:Rolex_Explorer_II_del_1972,_ref._1655,_ribattezzato_%22Freccione%22.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "patek-philippe-nautilus",
+    "name": "Patek Philippe Nautilus",
+    "category": "Jam",
+    "credit": {
+      "by": "Patek Philippe SA",
+      "link": "https://commons.wikimedia.org/wiki/File:Patek-Philippe-Nautilus-5711-1A-010-1.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "audemars-piguet-royal-oak",
+    "name": "Audemars Piguet Royal Oak",
+    "category": "Jam",
+    "credit": {
+      "by": "EMore98",
+      "link": "https://commons.wikimedia.org/wiki/File:Audemars_Piguet_Royal_Oak_Tradition_d%27Excellence_4,_ref._25969,_risalente_al_2004.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "rolex-milgauss",
+    "name": "Rolex Milgauss",
+    "category": "Jam",
+    "credit": {
+      "by": "Carolyn Maria Adams",
+      "link": "https://commons.wikimedia.org/wiki/File:Rolex_Milgauss_116400GV.jpg",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "rolex-submariner",
+    "name": "Rolex Submariner",
+    "category": "Jam",
+    "credit": {
+      "by": "FrankWilliams",
+      "link": "https://commons.wikimedia.org/wiki/File:Rolex-Submariner.jpg",
+      "lic": "Public domain"
+    }
+  }
+]

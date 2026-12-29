@@ -43,10 +43,12 @@ import {
   Sparkles,
   Bell,
 } from "lucide-react";
-import type { JournalTrade } from "@/types/journal";
+import type { JournalTrade, JournalAccount } from "@/types/journal";
+import type { PropFirmTransactionItem } from "@/lib/prop-hub";
 import type { ScopeControl } from "@/lib/journal-scope";
 import type { WorkspaceTab } from "../JournalApp";
-import { homeStats, nyDay, type Days } from "./metrics";
+import { dashboardStats, nyDay, type Days } from "./metrics";
+import { GoalGallery, validImage } from "./GoalGallery";
 import {
   defaultEffects,
   defaultName,
@@ -54,6 +56,7 @@ import {
   type Effects,
 } from "./matrix";
 import "./home.css";
+import "./gallery.css";
 
 interface Props {
   covered: boolean;
@@ -62,6 +65,11 @@ interface Props {
   accountOptions: ScopeControl["accountOptions"];
   accountId: string;
   trades: JournalTrade[];
+  accounts: JournalAccount[];
+  selected: JournalAccount[];
+  transactions: PropFirmTransactionItem[];
+  payoutStatus: "loading" | "ready" | "error";
+  retryPayouts: () => void;
   onAccount: (id: string) => void;
   navigate: (tab: WorkspaceTab) => void;
   onTrade: () => void;
@@ -70,10 +78,10 @@ interface Props {
   onNews: () => void;
 }
 type Panel = "menu" | "period" | "settings" | "goal" | number;
-const stats = ["Net P&L", "Win Rate", "Profit Factor", "Total Trade"];
+const stats = ["Payout cair", "Win Rate", "Profit Factor", "Total Trade"];
 const icons = [Wallet, Target, TrendingUp, BarChart3];
 const info = [
-  "Total P&L bersih dari posisi tertutup.",
+  "Hanya payout berstatus Sudah Cair di Prop Hub, sesuai akun dan periode. Payout tanpa akun masuk ke pilihan gabungan.",
   "Persentase trade profit dari posisi profit dan rugi, tanpa impas.",
   "Total keuntungan dibagi total kerugian absolut, tanpa posisi impas.",
   "Jumlah posisi tertutup, termasuk yang impas.",
@@ -117,7 +125,9 @@ function readGoal(key: string) {
     Number.isFinite(g.goal) &&
     g.goal > 0 &&
     typeof g.image === "string" &&
-    (!g.image || /^data:image\/(webp|jpeg|png);base64,/.test(g.image))
+    (!g.image ||
+      validImage(g.image) ||
+      /^data:image\/(webp|jpeg|png);base64,/.test(g.image))
     ? g
     : defaultGoal;
 }
@@ -225,6 +235,11 @@ export function Home({
   accountOptions,
   accountId,
   trades,
+  accounts,
+  selected,
+  transactions,
+  payoutStatus,
+  retryPayouts,
   onAccount,
   navigate,
   onReview,
@@ -249,14 +264,24 @@ export function Home({
     dialog = useRef<HTMLDialogElement>(null),
     engine = useRef<ReturnType<typeof mountMatrix> | null>(null);
   const today = nyDay(new Date());
-  const { current, previous, series } = useMemo(
-    () => homeStats(trades, days, today),
-    [trades, days, today],
+  const { current, previous, series, goalSaved, evalOnly } = useMemo(
+    () =>
+      dashboardStats(
+        trades,
+        accounts,
+        selected,
+        transactions,
+        accountId,
+        days,
+        today,
+      ),
+    [trades, accounts, selected, transactions, accountId, days, today],
   );
+  const paidReady = payoutStatus === "ready";
   const account =
     accountOptions.find((o) => o.value === accountId)?.label ??
     "Belum ada akun";
-  const progress = (100 * item.saved) / item.goal;
+  const progress = (100 * goalSaved) / item.goal;
   function save(field: string, value: unknown) {
     try {
       localStorage.setItem(key + field, JSON.stringify(value));
@@ -339,12 +364,14 @@ export function Home({
     setBusy(true);
     try {
       const image =
-        file instanceof File && file.size ? await uploaded(file) : item.image;
+        file instanceof File && file.size
+          ? await uploaded(file)
+          : String(f.get("art") ?? item.image);
       if (form.isConnected && dialog.current?.open)
         finish({
           name,
           image,
-          saved: Number(f.get("saved")),
+          saved: item.saved,
           goal: Number(f.get("goal")),
         });
     } catch {
@@ -354,32 +381,23 @@ export function Home({
     }
   }
   function delta(i: number) {
+    if (i === 0 && !paidReady)
+      return payoutStatus === "error" ? "Coba lagi" : "Memuat…";
+    if (evalOnly && i === 3) return "Tanpa trade eval";
+    if (evalOnly && i === 0 && !current.payoutCount) return "Belum cair";
+    if (evalOnly && (i === 1 || i === 2)) return "Menunggu funded";
     const now = current.values[i],
       prev = previous.values[i];
     if (
       days === "all" ||
-      !previous.count ||
+      !(i === 0 ? previous.payoutCount : previous.count) ||
       now === null ||
       prev === null ||
       !Number.isFinite(now) ||
       !Number.isFinite(prev)
     )
       return [
-        current.count ? (
-          current.values[0]! > 0 ? (
-            <>
-              <TrendingUp /> Profit
-            </>
-          ) : current.values[0]! < 0 ? (
-            <>
-              <TrendingDown /> Rugi
-            </>
-          ) : (
-            "Impas"
-          )
-        ) : (
-          "Belum ada trade"
-        ),
+        current.payoutCount + " pencairan",
         current.wins + " profit",
         current.losses + " rugi",
         current.even + " impas",
@@ -526,9 +544,17 @@ export function Home({
                 <span className="link">
                   <ArrowUpRight />
                 </span>
-                <span className={"value" + (v.length > 11 ? " long" : "") + (i === 0 && !masked ? " fj-net-amount" : "")}>
+                <span
+                  className={
+                    "value" +
+                    (v.length > 11 ? " long" : "") +
+                    (i === 0 && !masked ? " fj-net-amount" : "")
+                  }
+                >
                   {masked ? (
                     "••••"
+                  ) : i === 0 && !paidReady ? (
+                    "—"
                   ) : i === 0 ? (
                     <>
                       {v.slice(0, -3)}
@@ -539,7 +565,9 @@ export function Home({
                   )}
                 </span>
                 <span className="row delta">{masked ? "•••" : delta(i)}</span>
-                {!masked && <Spark index={i} series={series[i]} />}
+                {!masked && (i !== 0 || paidReady) && (
+                  <Spark index={i} series={series[i]} />
+                )}
               </button>
             );
           })}
@@ -568,19 +596,19 @@ export function Home({
             </button>
             <button
               id="progress"
-              aria-label="Edit tabungan dan target"
+              aria-label="Progres payout dan target"
               onClick={() => startPanel("goal")}
             >
               <span className="row spread">
                 <span className="amount">
-                  <b>{masked ? "••••" : usd(item.saved)}</b>
+                  <b>{masked ? "••••" : paidReady ? usd(goalSaved) : "—"}</b>
                   <span className="goal">
                     {" "}
                     / {masked ? "••••" : usd(item.goal)}
                   </span>
                 </span>
                 <span id="percent">
-                  {masked
+                  {masked || !paidReady
                     ? "••"
                     : progress.toLocaleString("id-ID", {
                         maximumFractionDigits: 1,
@@ -591,7 +619,9 @@ export function Home({
               <span className="meter">
                 <span
                   style={{
-                    width: (masked ? 0 : Math.min(100, progress)) + "%",
+                    width:
+                      (masked || !paidReady ? 0 : Math.min(100, progress)) +
+                      "%",
                   }}
                 />
               </span>
@@ -634,6 +664,7 @@ export function Home({
         </footer>
       </main>
       <dialog
+        className={panel === "goal" && !masked ? "goal-dialog" : undefined}
         ref={dialog}
         aria-labelledby="panel-title"
         onCancel={() => open(null)}
@@ -692,8 +723,9 @@ export function Home({
               </select>
             </label>
             <p className="note">
-              Tanggal mengikuti waktu New York. Pilihan akun berlaku juga di
-              Analitik, Jurnal, Kalender dan Playbook.
+              Trade evaluasi tidak dihitung di beranda. Tanggal mengikuti waktu
+              New York. Pilihan akun berlaku juga di Analitik, Jurnal, Kalender
+              dan Playbook.
             </p>
             <button
               className="period-option"
@@ -801,70 +833,12 @@ export function Home({
               Tampilkan angka lewat ikon mata untuk mengubah target.
             </p>
           ) : (
-            <>
-              <p className="note">
-                Isi tabungan secara manual. Target dan gambar disimpan di
-                browser ini untuk akunmu.
-              </p>
-              <form onSubmit={submit}>
-                <label>
-                  Nama item
-                  <input
-                    required
-                    name="name"
-                    maxLength={45}
-                    defaultValue={item.name}
-                  />
-                </label>
-                <div className="inputs">
-                  <label>
-                    Tabungan ($)
-                    <input
-                      type="number"
-                      name="saved"
-                      min="0"
-                      max="999999999"
-                      required
-                      step="0.01"
-                      defaultValue={item.saved}
-                    />
-                  </label>
-                  <label>
-                    Target ($)
-                    <input
-                      type="number"
-                      name="goal"
-                      required
-                      min="1"
-                      max="999999999"
-                      step="0.01"
-                      defaultValue={item.goal}
-                    />
-                  </label>
-                </div>
-                <label>
-                  Ganti gambar
-                  <input
-                    type="file"
-                    name="file"
-                    accept="image/png,image/jpeg,image/webp"
-                  />
-                  <small>PNG transparan, JPG, atau WebP hingga 12 MB.</small>
-                </label>
-                <button disabled={busy} className="primary">
-                  {busy ? "Memuat…" : "Simpan target"}
-                </button>
-              </form>
-              <button
-                disabled={busy}
-                className="subtle"
-                onClick={() =>
-                  finish({ ...item, image: "", name: defaultName })
-                }
-              >
-                Kembalikan gambar dan nama Porsche
-              </button>
-            </>
+            <GoalGallery
+              item={item}
+              busy={busy}
+              onSubmit={submit}
+              saved={paidReady ? usd(goalSaved) : "—"}
+            />
           ))}
         {typeof panel === "number" &&
           (masked ? (
@@ -874,31 +848,64 @@ export function Home({
               <p className="note">
                 {account} · {periodName(days)} · Waktu New York
               </p>
-              <p className="note">{info[panel]}</p>
-              <div className="big">{show(current.values[panel], panel)}</div>
-              {current.count ? (
-                <Spark index={panel} big series={series[panel]} />
-              ) : (
-                <p className="note">
-                  Belum ada trade tertutup pada periode ini.
-                </p>
-              )}
-              {days !== "all" && (
-                <div className="row statsheet spread">
-                  Periode sebelumnya{" "}
-                  <b>
-                    {previous.count ? show(previous.values[panel], panel) : "—"}
-                  </b>
+              <p className="note">
+                {info[panel]} Trade evaluasi tidak dihitung di beranda.
+              </p>
+              {panel === 0 && !paidReady ? (
+                <div role="status">
+                  {payoutStatus === "error" ? (
+                    <button className="primary" onClick={retryPayouts}>
+                      Muat ulang payout
+                    </button>
+                  ) : (
+                    "Memuat payout…"
+                  )}
                 </div>
+              ) : (
+                <>
+                  <div className="big">
+                    {show(current.values[panel], panel)}
+                  </div>
+                  {series[panel].length ? (
+                    <Spark index={panel} big series={series[panel]} />
+                  ) : (
+                    <p className="note">
+                      {panel === 0
+                        ? "Belum ada payout cair pada periode ini."
+                        : "Belum ada data untuk grafik pada periode ini."}
+                    </p>
+                  )}
+                  {days !== "all" && (
+                    <div className="row statsheet spread">
+                      Periode sebelumnya
+                      <b>
+                        {panel === 0 || previous.count
+                          ? show(previous.values[panel], panel)
+                          : "—"}
+                      </b>
+                    </div>
+                  )}
+                  <div className="row statsheet spread">
+                    {panel === 0 ? (
+                      <>
+                        Jumlah pencairan <b>{current.payoutCount}</b>
+                      </>
+                    ) : (
+                      <>
+                        Profit / Rugi / Impas{" "}
+                        <b>
+                          {current.wins} / {current.losses} / {current.even}
+                        </b>
+                      </>
+                    )}
+                  </div>
+                </>
               )}
-              <div className="row statsheet spread">
-                Profit / Rugi / Impas{" "}
-                <b>
-                  {current.wins} / {current.losses} / {current.even}
-                </b>
-              </div>
-              <button className="primary" onClick={() => navigate("analytics")}>
-                Analitik semua waktu
+              <button
+                className="primary"
+                onClick={() => navigate(panel === 0 ? "prop-hub" : "analytics")}
+              >
+                {panel === 0 ? "Buka Prop Hub" : "Analitik semua waktu"}
               </button>
             </>
           ))}

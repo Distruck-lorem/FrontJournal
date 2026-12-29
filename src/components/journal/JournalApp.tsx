@@ -218,6 +218,7 @@ function Workspace({
   const [propTransactions, setPropTransactions] = useState<
     PropFirmTransactionItem[]
   >([]);
+  const [payoutStatus, setPayoutStatus] = useState<"loading" | "ready" | "error">("loading");
 
   const fetchJournal = useCallback(async () => {
     const res = await fetch("/api/journal/bootstrap", {
@@ -249,13 +250,13 @@ function Workspace({
   const fetchPropTransactions = useCallback(async () => {
     try {
       const res = await fetch("/api/prop-hub", { cache: "no-store" });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("Prop Hub tidak tersedia");
       const json = await res.json();
-      setPropTransactions(
-        Array.isArray(json.transactions) ? json.transactions : [],
-      );
+      if (!Array.isArray(json.transactions)) throw new Error("Data payout tidak tersedia");
+      setPropTransactions(json.transactions);
+      setPayoutStatus("ready");
     } catch {
-      // Non-fatal
+      setPayoutStatus("error");
     }
   }, []);
 
@@ -799,6 +800,11 @@ function Workspace({
           accountId={selectedAccountId}
           onAccount={setSelectedAccountId}
           trades={visibleTrades}
+          accounts={data.accounts}
+          selected={pool ?? []}
+          transactions={propTransactions}
+          payoutStatus={payoutStatus}
+          retryPayouts={fetchPropTransactions}
           navigate={switchTab}
           onReview={() => setReview({ accountId: selectedAccount?.id ?? "" })}
           onNews={() => setNewsDrawerOpen(true)}
