@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   House,
@@ -69,6 +69,10 @@ import { PromoteToFundedModal } from "./PromoteToFundedModal";
 import { WeeklyNewsDrawer } from "./WeeklyNewsDrawer";
 import { AiReviewDrawer } from "./AiReviewDrawer";
 import { formatUsd } from "./formatters";
+
+const VideoEditor = lazy(() =>
+  import("./video/VideoEditor").then((module) => ({ default: module.VideoEditor })),
+);
 
 export type WorkspaceTab =
   | "dashboard"
@@ -173,6 +177,7 @@ function Workspace({
 
   const [tradeModalOpen, setTradeModalOpen] = useState(false);
   const [editingTrade, setEditingTrade] = useState<JournalTrade | null>(null);
+  const [videoTrades, setVideoTrades] = useState<JournalTrade[] | null>(null);
   const [previewTrade, setPreviewTrade] = useState<JournalTrade | null>(null);
   const [review, setReview] = useState<{
     accountId: string;
@@ -832,7 +837,7 @@ function Workspace({
       {activeTab === "dashboard" ? (
         <Home
           key={data.user.id}
-          covered={tradeModalOpen || accountModalOpen || newsDrawerOpen || !!review}
+          covered={tradeModalOpen || accountModalOpen || newsDrawerOpen || !!review || !!videoTrades}
           onIntro={onIntro}
           userId={data.user.id}
           scope={scopeControl}
@@ -843,6 +848,7 @@ function Workspace({
           payoutStatus={payoutStatus}
           retryPayouts={fetchPropTransactions}
           navigate={switchTab}
+          onVideo={() => setVideoTrades(visibleTrades)}
           onReview={() => setReview({ accountId: selectedAccount?.id ?? "" })}
           onNews={() => setNewsDrawerOpen(true)}
           onTrade={() => {
@@ -1300,6 +1306,7 @@ function Workspace({
 
             {activeTab === "trades" && (
               <TradesTab
+                onVideo={setVideoTrades}
                 trades={visibleTrades}
                 accounts={data.accounts}
                 scope={scopeControl}
@@ -1420,6 +1427,15 @@ function Workspace({
             setPreviewTrade(data.trades.find((t) => t.id === id) ?? null);
           }}
         />
+      )}
+      {videoTrades && (
+        <Suspense fallback={<p role="status" className="fixed inset-0 z-50 grid place-items-center bg-black/80 text-white">Memuat editor video…</p>}>
+          <VideoEditor
+            accounts={data.accounts}
+            trades={videoTrades}
+            onClose={() => setVideoTrades(null)}
+          />
+        </Suspense>
       )}
       <TradePreviewModal
         onReview={(trade) => {

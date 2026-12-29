@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Clock,
   Edit3,
+  Film,
   Image as ImageIcon,
   SlidersHorizontal,
   Search,
@@ -38,6 +39,7 @@ interface TradesTabProps {
   playbooks: JournalPlaybook[];
   tags: JournalTag[];
   tradeNewsMatches: Record<string, TradeNewsMatch>;
+  onVideo: (trades: JournalTrade[]) => void;
   onPreviewTrade: (trade: JournalTrade) => void;
   onEditTrade: (trade: JournalTrade) => void;
   onDeleteTrade: (tradeId: string) => Promise<void>;
@@ -99,6 +101,7 @@ export function TradesTab({
   playbooks,
   tags,
   tradeNewsMatches,
+  onVideo,
   onPreviewTrade,
   onEditTrade,
   onDeleteTrade,
@@ -300,6 +303,13 @@ export function TradesTab({
             />
           </div>
 
+          <button
+            type="button"
+            onClick={() => onVideo(filtered)}
+            className="liquid-pill fj-filter-btn justify-center"
+          >
+            <Film size={15} /> Editor video
+          </button>
           <div className="flex items-center justify-between gap-2">
             {/* Book vs Table View Mode Toggle */}
             <div

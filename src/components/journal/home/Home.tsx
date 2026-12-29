@@ -41,6 +41,7 @@ import {
   LogOut,
   Sparkles,
   Bell,
+  Film,
 } from "lucide-react";
 import type { JournalTrade, JournalAccount } from "@/types/journal";
 import type { PropFirmTransactionItem } from "@/lib/prop-hub";
@@ -79,6 +80,7 @@ interface Props {
   onTrade: () => void;
   onLogout: () => void;
   onReview: () => void;
+  onVideo: () => void;
   onNews: () => void;
 }
 type Panel = "menu" | "period" | "settings" | "goal" | number;
@@ -245,6 +247,7 @@ export function Home({
   retryPayouts,
   navigate,
   onReview,
+  onVideo,
   onNews,
   onLogout,
   onTrade,
@@ -444,6 +447,10 @@ export function Home({
     [House, "Beranda", () => open(null)],
     [Plus, "Catat trade", onTrade],
     [Sparkles, "AI Review", onReview],
+    [Film, "Editor video", () => {
+      if (masked) fail("Tampilkan angka lewat ikon mata untuk membuka editor video.");
+      else onVideo();
+    }],
     [BookOpen, "Jurnal & Chart", () => navigate("trades")],
     [Bookmark, "Important Takeaways", () => navigate("takeaways")],
     [BarChart3, "Analitik", () => navigate("analytics")],

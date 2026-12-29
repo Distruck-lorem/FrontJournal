@@ -467,7 +467,7 @@
   width: 15px;
   height: 15px;
 }
-.fj-obsidian .size-warning {
+.fj-obsidian #stage > [role="alert"] {
   position: absolute;
   inset: auto 5% 8px;
   z-index: 1;
