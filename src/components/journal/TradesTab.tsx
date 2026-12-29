@@ -1,4 +1,6 @@
 "use client";
+import { JournalBook, MultiSummary } from "./JournalBook";
+import { journalGroups } from "./journal-groups";
 import { AccountPicker } from "./AccountPicker";
 import type { ScopeControl } from "@/lib/journal-scope";
 
@@ -7,9 +9,6 @@ import {
   BookOpen,
   Bookmark,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Clock,
   Edit3,
   Film,
   Image as ImageIcon,
@@ -49,11 +48,14 @@ type TradesViewMode = "BOOK" | "TABLE";
 
 function prices(trade: JournalTrade) {
   if (trade.entryPrice === null) return "P&L manual";
-  return <>{trade.entryPrice.toFixed(2)} →{" "}
-    <strong className="text-[var(--ink-primary)]">
-      {trade.exitPrice?.toFixed(2) ?? "OPEN"}
-    </strong>
-  </>;
+  return (
+    <>
+      {trade.entryPrice.toFixed(2)} →{" "}
+      <strong className="text-[var(--ink-primary)]">
+        {trade.exitPrice?.toFixed(2) ?? "OPEN"}
+      </strong>
+    </>
+  );
 }
 
 const VIEW_MODE_STORAGE_KEY = "fj-trades-view";
@@ -65,21 +67,9 @@ const nyDateKeyFormatter = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-const nyClockFormatter = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-
 function toNyDateKey(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "Unknown" : nyDateKeyFormatter.format(d);
-}
-
-function formatNyClockOnly(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : nyClockFormatter.format(d);
 }
 
 function formatChapterDate(dateKey: string): string {
@@ -119,10 +109,6 @@ export function TradesTab({
   const [sessionFilter, setSessionFilter] = useState("ALL");
   const [directionFilter, setDirectionFilter] = useState("ALL");
   const [search, setSearch] = useState("");
-  const [collapsedDays, setCollapsedDays] = useState<Record<string, boolean>>(
-    {},
-  );
-
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterCount = [symbolFilter, sessionFilter, directionFilter].filter(
     (v) => v !== "ALL",
@@ -283,9 +269,26 @@ export function TradesTab({
     );
   }
 
-  function toggleChapter(dateKey: string) {
-    setCollapsedDays((prev) => ({ ...prev, [dateKey]: !prev[dateKey] }));
-  }
+  const groups = useMemo(
+    () => journalGroups(filtered, trades),
+    [filtered, trades],
+  );
+  const pages = useMemo(() => {
+    const byDay = new Map(
+      dailyChapters.map((chapter) => [chapter.dateKey, chapter]),
+    );
+    return groups
+      .map((group) => ({
+        group,
+        chapter: byDay.get(toNyDateKey(group.first.entryTime))!,
+      }))
+      .sort(
+        (a, b) =>
+          Date.parse(b.group.first.entryTime) -
+          Date.parse(a.group.first.entryTime),
+      );
+  }, [dailyChapters, groups]);
+  const actions = { onPreviewTrade, onEditTrade, onDeleteTrade };
 
   return (
     <div className="space-y-5 pb-4">
@@ -359,7 +362,11 @@ export function TradesTab({
           <div className="fj-filter-fields">
             {" "}
             {accounts.length > 1 && (
-              <AccountPicker scope={scope} label="Filter akun jurnal" className="col-span-2 sm:col-span-1 w-full sm:w-52" />
+              <AccountPicker
+                scope={scope}
+                label="Filter akun jurnal"
+                className="col-span-2 sm:col-span-1 w-full sm:w-52"
+              />
             )}
             <LiquidSelect
               ariaLabel="Filter arah posisi"
@@ -415,7 +422,7 @@ export function TradesTab({
         <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-[var(--ink-secondary)]">
           <span className="liquid-pill px-3 py-1 rounded-full">
             {filteredSummary.totalDays} Hari • {filteredSummary.totalTrades}{" "}
-            Trade
+            Trade · {groups.length} Catatan
           </span>
           <span className="liquid-pill px-3 py-1 rounded-full">
             WR {filteredSummary.winRate.toFixed(0)}%
@@ -448,420 +455,14 @@ export function TradesTab({
             </p>
           </div>
         ) : (
-          <div className="space-y-7">
-            {dailyChapters.map((chapter) => {
-              const isCollapsed = Boolean(collapsedDays[chapter.dateKey]);
-              return (
-                <section key={chapter.dateKey} className="space-y-3.5">
-                  {/* Editorial Book Chapter Header (Per Trading Day) */}
-                  <div className="fj-day">
-                    <button
-                      type="button"
-                      onClick={() => toggleChapter(chapter.dateKey)}
-                      className="flex items-center gap-3 text-left cursor-pointer group min-w-0"
-                    >
-                      <span className="h-8 w-8 rounded-full bg-white/12 border border-white/20 text-white inline-flex items-center justify-center shrink-0 group-hover:bg-white/20 transition">
-                        {isCollapsed ? (
-                          <ChevronRight className="h-4 w-4" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4" />
-                        )}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-teal-200/90 font-bold">
-                            Halaman #
-                            {String(chapter.chapterNumber).padStart(2, "0")}
-                          </span>
-                          <span className="text-white/35">•</span>
-                          <span className="text-[11px] font-mono text-white/75">
-                            {chapter.trades.length} Entri ({chapter.wins}W •{" "}
-                            {chapter.losses}L)
-                          </span>
-                        </div>
-                        <h3 className="text-base sm:text-lg font-bold tracking-[-0.02em] text-white truncate">
-                          {chapter.dateLabel}
-                        </h3>
-                      </div>
-                    </button>
-
-                    <div className="flex items-center gap-2.5 sm:gap-3 font-mono tabular-nums shrink-0">
-                      {chapter.rSum != null && (
-                        <span className="px-3 py-1 rounded-full bg-white/12 border border-white/20 text-xs font-bold text-teal-200">
-                          {formatR(chapter.rSum)}
-                        </span>
-                      )}
-                      <span
-                        className={`px-3.5 py-1 rounded-full text-sm font-extrabold border ${
-                          chapter.netPnl >= 0
-                            ? "bg-emerald-400/20 border-emerald-300/40 text-emerald-200"
-                            : "bg-rose-500/25 border-rose-300/40 text-rose-200"
-                        }`}
-                      >
-                        {formatUsd(chapter.netPnl, true)}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Open 2-Page Book Spread Cards */}
-                  {!isCollapsed && (
-                    <div className="space-y-4">
-                      {chapter.trades.map((t, tradeIdx) => {
-                        const pbName = t.playbookId
-                          ? playbookMap.get(t.playbookId)
-                          : null;
-                        const resolvedTags = t.tagIds
-                          .map((id) => tagMap.get(id))
-                          .filter((tg): tg is JournalTag => Boolean(tg));
-                        const newsMatch = tradeNewsMatches[t.id];
-
-                        return (
-                          <article
-                            key={t.id}
-                            onClick={() => onPreviewTrade(t)}
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                onPreviewTrade(t);
-                              }
-                            }}
-                            className="journal-book-spread overflow-hidden cursor-pointer"
-                          >
-                            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.02fr)_14px_minmax(0,0.98fr)]">
-                              {/* HALAMAN KIRI — Execution Ledger */}
-                              <div className="p-5 sm:p-6 space-y-4">
-                                {/* Top Strip */}
-                                <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--glass-border-subtle)]">
-                                  <div className="space-y-1.5 min-w-0">
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--ink-muted)]">
-                                        Entri #
-                                        {String(tradeIdx + 1).padStart(2, "0")}
-                                      </span>
-                                      <span className="text-[var(--ink-muted)]">
-                                        •
-                                      </span>
-                                      <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--ink-secondary)]">
-                                        <Clock className="h-3 w-3 text-[var(--accent-primary)]" />
-                                        {formatNyClockOnly(t.entryTime)} ET
-                                      </span>
-                                      <span className="liquid-pill px-2 py-0.5 rounded-full text-[10px] font-mono text-[var(--ink-secondary)]">
-                                        {t.nySession.replace("_", " ")}
-                                      </span>
-                                      {renderAccountBadge(t.accountId)}
-                                    </div>
-
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <span className="text-lg font-extrabold font-mono tracking-tight text-[var(--ink-primary)]">
-                                        {t.symbol}
-                                        {t.importantTakeaway && <Bookmark aria-label="Important Takeaways" size={14} className="inline ml-1" fill="currentColor" />}
-                                      </span>
-                                      <span
-                                        className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold border"
-                                        style={{
-                                          background:
-                                            t.direction === "LONG"
-                                              ? "var(--pnl-pos-bg)"
-                                              : "var(--pnl-neg-bg)",
-                                          borderColor:
-                                            t.direction === "LONG"
-                                              ? "var(--pnl-pos-border)"
-                                              : "var(--pnl-neg-border)",
-                                          color:
-                                            t.direction === "LONG"
-                                              ? "var(--pnl-pos)"
-                                              : "var(--pnl-neg)",
-                                        }}
-                                      >
-                                        {t.direction} ×{t.contracts}
-                                      </span>
-                                      {t.setupGrade && (
-                                        <span className="liquid-pill px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold">
-                                          Grade {t.setupGrade}
-                                        </span>
-                                      )}
-                                      {t.followedPlan ? (
-                                        <span
-                                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border"
-                                          style={{
-                                            background: "var(--pnl-pos-bg)",
-                                            borderColor:
-                                              "var(--pnl-pos-border)",
-                                            color: "var(--pnl-pos)",
-                                          }}
-                                        >
-                                          <CheckCircle2 className="h-3 w-3" />
-                                          Disiplin
-                                        </span>
-                                      ) : (
-                                        <span
-                                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border"
-                                          style={{
-                                            background: "var(--pnl-neg-bg)",
-                                            borderColor:
-                                              "var(--pnl-neg-border)",
-                                            color: "var(--pnl-neg)",
-                                          }}
-                                        >
-                                          <XCircle className="h-3 w-3" />
-                                          Melanggar
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  <div className="text-right shrink-0">
-                                    <div className="text-[10px] uppercase tracking-wider text-[var(--ink-muted)] font-mono">
-                                      Net PnL
-                                    </div>
-                                    <div
-                                      className="text-xl font-extrabold font-mono tabular-nums"
-                                      style={{
-                                        color:
-                                          t.netPnl >= 0
-                                            ? "var(--pnl-pos)"
-                                            : "var(--pnl-neg)",
-                                      }}
-                                    >
-                                      {formatUsd(t.netPnl, true)}
-                                    </div>
-                                  </div>
-                                </div>
-
-                                {/* Ruled Execution Specs Grid */}
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs font-mono tabular-nums">
-                                  <div className="liquid-glass-subtle px-3 py-2 rounded-2xl!">
-                                    <div className="text-[10px] text-[var(--ink-muted)]">
-                                      Entry → Exit
-                                    </div>
-                                    <div className="font-semibold text-[var(--ink-primary)] mt-0.5 truncate">
-                                      {prices(t)}
-                                    </div>
-                                  </div>
-
-                                  <div className="liquid-glass-subtle px-3 py-2 rounded-2xl!">
-                                    <div className="text-[10px] text-[var(--ink-muted)]">
-                                      SL / TP
-                                    </div>
-                                    <div className="font-semibold text-[var(--ink-secondary)] mt-0.5 truncate">
-                                      {t.stopLoss != null
-                                        ? t.stopLoss.toFixed(2)
-                                        : "—"}{" "}
-                                      /{" "}
-                                      {t.takeProfit != null
-                                        ? t.takeProfit.toFixed(2)
-                                        : "—"}
-                                    </div>
-                                  </div>
-
-                                  <div className="liquid-glass-subtle px-3 py-2 rounded-2xl!">
-                                    <div className="text-[10px] text-[var(--ink-muted)]">
-                                      Points / R
-                                    </div>
-                                    <div className="font-bold mt-0.5 truncate">
-                                      <span
-                                        style={{
-                                          color:
-                                            t.pointsCaptured >= 0
-                                              ? "var(--pnl-pos)"
-                                              : "var(--pnl-neg)",
-                                        }}
-                                      >
-                                        {t.entryPrice === null ? "—" : formatPoints(t.pointsCaptured)}
-                                      </span>{" "}
-                                      <span className="text-[var(--accent-cobalt)]">
-                                        ({formatR(t.rMultiple)})
-                                      </span>
-                                    </div>
-                                  </div>
-
-                                  <div className="liquid-glass-subtle px-3 py-2 rounded-2xl!">
-                                    <div className="text-[10px] text-[var(--ink-muted)]">
-                                      Risk / Fee
-                                    </div>
-                                    <div className="font-semibold text-[var(--ink-secondary)] mt-0.5 truncate">
-                                      {t.initialRiskUsd != null
-                                        ? formatUsd(t.initialRiskUsd)
-                                        : "—"}{" "}
-                                      / {t.entryPrice === null ? "—" : "-" + formatUsd(t.commissions)}
-                                    </div>
-                                  </div>
-                                </div>
-
-                                {/* Playbook, Emotion, Tags & News Overlay */}
-                                {(pbName ||
-                                  t.emotionState ||
-                                  resolvedTags.length > 0 ||
-                                  newsMatch) && (
-                                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                                    {pbName && (
-                                      <span className="liquid-pill px-2.5 py-0.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1">
-                                        <BookOpen className="h-3 w-3 text-[var(--accent-primary)]" />
-                                        {pbName}
-                                      </span>
-                                    )}
-                                    {t.emotionState && (
-                                      <span className="liquid-pill px-2.5 py-0.5 rounded-full text-[11px] font-medium text-[var(--ink-secondary)]">
-                                        Emosi: {t.emotionState}
-                                      </span>
-                                    )}
-                                    {newsMatch && (
-                                      <span
-                                        title={`Diambil dekat news USD ${newsMatch.event.impact}: ${newsMatch.badgeText}`}
-                                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
-                                          newsMatch.event.impact === "High"
-                                            ? "bg-rose-500/20 border-rose-400/40 text-rose-400"
-                                            : "bg-amber-500/20 border-amber-400/40 text-amber-400"
-                                        }`}
-                                      >
-                                        <span
-                                          className={`h-1.5 w-1.5 rounded-full ${
-                                            newsMatch.event.impact === "High"
-                                              ? "bg-rose-500"
-                                              : "bg-amber-400"
-                                          }`}
-                                        />
-                                        {newsMatch.badgeText}
-                                      </span>
-                                    )}
-                                    {resolvedTags.map((tg) => (
-                                      <span
-                                        key={tg.id}
-                                        className="liquid-pill px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-[var(--ink-secondary)] inline-flex items-center gap-1"
-                                      >
-                                        <span
-                                          className="h-1.5 w-1.5 rounded-full shrink-0"
-                                          style={{
-                                            backgroundColor: tg.color,
-                                            filter: "grayscale(1)",
-                                          }}
-                                        />
-                                        {tg.label}
-                                      </span>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-
-                              {/* BOOK SPINE / CENTER CREASE */}
-                              <div className="hidden lg:block journal-book-spine border-x border-[var(--glass-border-subtle)]" />
-                              <div className="lg:hidden h-px bg-[var(--glass-border-subtle)] mx-5" />
-
-                              {/* HALAMAN KANAN — Narasi Jurnal & Bukti Chart */}
-                              <div className="p-5 sm:p-6 flex flex-col justify-between gap-4">
-                                <div className="space-y-3">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-[var(--accent-primary)]">
-                                      Catatan Evaluasi & Narasi Market
-                                    </span>
-
-                                    <div
-                                      className="inline-flex items-center gap-1 shrink-0"
-                                      onClick={(e) => e.stopPropagation()}
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() => onEditTrade(t)}
-                                        title="Edit Transaksi"
-                                        aria-label="Edit Transaksi"
-                                        className="liquid-pill p-1.5 rounded-full cursor-pointer"
-                                      >
-                                        <Edit3 className="h-3.5 w-3.5" />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => void onDeleteTrade(t.id)}
-                                        title="Hapus Transaksi"
-                                        aria-label="Hapus Transaksi"
-                                        className="liquid-pill p-1.5 rounded-full cursor-pointer"
-                                        style={{ color: "var(--pnl-neg)" }}
-                                      >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                      </button>
-                                    </div>
-                                  </div>
-
-                                  {/* Ruled Lined-Paper Notes Block */}
-                                  <div className="journal-lined-paper rounded-2xl border border-[var(--glass-border-subtle)] px-4 py-2 min-h-[84px]">
-                                    {t.notes?.trim() ? (
-                                      <p className="text-xs sm:text-[13px] text-[var(--ink-primary)] whitespace-pre-wrap leading-[28px]">
-                                        {t.notes}
-                                      </p>
-                                    ) : (
-                                      <p className="text-xs italic text-[var(--ink-muted)] leading-[28px]">
-                                        Belum ada catatan evaluasi tertulis —
-                                        klik kartu atau ikon edit untuk
-                                        menambahkan refleksi setup.
-                                      </p>
-                                    )}
-                                  </div>
-
-                                  {t.checkedRules &&
-                                    t.checkedRules.length > 0 && (
-                                      <div className="flex flex-wrap gap-1.5">
-                                        {t.checkedRules.map((rule) => (
-                                          <span
-                                            key={rule}
-                                            className="liquid-pill px-2.5 py-0.5 rounded-full text-[10px] text-[var(--ink-secondary)]"
-                                          >
-                                            ✓ {rule}
-                                          </span>
-                                        ))}
-                                      </div>
-                                    )}
-                                </div>
-
-                                {/* Inline Chart Screenshots Preview */}
-                                {t.screenshots.length > 0 && (
-                                  <div className="pt-2 border-t border-[var(--glass-border-subtle)] space-y-2">
-                                    <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--ink-secondary)]">
-                                      <span className="inline-flex items-center gap-1.5">
-                                        <ImageIcon className="h-3.5 w-3.5 text-[var(--accent-cobalt)]" />
-                                        Lampiran Chart ({t.screenshots.length})
-                                      </span>
-                                      <span className="text-[10px] text-[var(--ink-muted)]">
-                                        Klik untuk perbesar
-                                      </span>
-                                    </div>
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                                      {t.screenshots.slice(0, 3).map((sc) => (
-                                        <div
-                                          key={sc.id}
-                                          className="relative rounded-xl overflow-hidden border border-[var(--glass-border-subtle)] bg-black/20"
-                                        >
-                                          {sc.url ? (
-                                            /* eslint-disable-next-line @next/next/no-img-element */
-                                            <img
-                                              src={sc.url}
-                                              alt={sc.stage}
-                                              className="h-20 w-full object-cover"
-                                            />
-                                          ) : (
-                                            <div className="h-20 flex items-center justify-center text-[10px] font-mono text-[var(--ink-muted)] px-2 text-center truncate">
-                                              {sc.stage}
-                                            </div>
-                                          )}
-                                          <span className="absolute left-1.5 bottom-1.5 px-1.5 py-0.5 rounded-md bg-black/65 backdrop-blur-sm text-[9px] font-mono font-bold text-white">
-                                            {sc.stage}
-                                          </span>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )}
-                </section>
-              );
-            })}
-          </div>
+          <JournalBook
+            pages={pages}
+            actions={actions}
+            badge={renderAccountBadge}
+            tags={tagMap}
+            playbooks={playbookMap}
+            news={tradeNewsMatches}
+          />
         )
       ) : (
         <>
@@ -872,166 +473,186 @@ export function TradesTab({
                 Belum ada transaksi yang cocok dengan filter.
               </div>
             ) : (
-              filtered.map((t) => (
-                <div
-                  key={t.id}
-                  onClick={() => onPreviewTrade(t)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onPreviewTrade(t);
-                    }
-                  }}
-                  className="liquid-glass p-4 space-y-2.5 active:scale-[0.99] transition cursor-pointer"
-                >
-                  {/* Top Row: Symbol, Direction, Grade, News & Net PnL */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                      <span className="font-mono font-bold text-sm text-[var(--ink-primary)]">
-                        {t.symbol}
-                        {t.importantTakeaway && <Bookmark aria-label="Important Takeaways" size={14} className="inline ml-1" fill="currentColor" />}
-                      </span>
-                      <span
-                        className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border"
-                        style={{
-                          background:
-                            t.direction === "LONG"
-                              ? "var(--pnl-pos-bg)"
-                              : "var(--pnl-neg-bg)",
-                          borderColor:
-                            t.direction === "LONG"
-                              ? "var(--pnl-pos-border)"
-                              : "var(--pnl-neg-border)",
-                          color:
-                            t.direction === "LONG"
-                              ? "var(--pnl-pos)"
-                              : "var(--pnl-neg)",
-                        }}
-                      >
-                        {t.direction} ×{t.contracts}
-                      </span>
-                      {t.setupGrade && (
-                        <span className="liquid-pill px-2 py-0.5 rounded-full font-mono text-[10px] font-bold">
-                          {t.setupGrade}
-                        </span>
-                      )}
-                      {t.screenshots.length > 0 && (
-                        <span className="liquid-pill inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold text-[var(--accent-cobalt)]">
-                          <ImageIcon className="h-3 w-3" />
-                          {t.screenshots.length}
-                        </span>
-                      )}
-                      {renderAccountBadge(t.accountId)}
+              groups.map((group) => {
+                const t = group.first;
+                if (group.count > 1)
+                  return (
+                    <div className="liquid-glass" key={group.key}>
+                      <MultiSummary
+                        group={group}
+                        actions={actions}
+                        badge={renderAccountBadge(t.accountId)}
+                      />
                     </div>
-
-                    <div
-                      className="font-mono font-extrabold text-base tabular-nums shrink-0"
-                      style={{
-                        color:
-                          t.netPnl >= 0 ? "var(--pnl-pos)" : "var(--pnl-neg)",
-                      }}
-                    >
-                      {formatUsd(t.netPnl, true)}
-                    </div>
-                  </div>
-
-                  {/* Meta Row: Time, Prices, Points, R */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[var(--ink-secondary)]">
-                    <span>
-                      {formatNyTime(t.entryTime)} •{" "}
-                      {t.nySession.replace("_", " ")}
-                    </span>
-                    <span className="font-semibold">
-                      <span
-                        style={{
-                          color:
-                            t.pointsCaptured >= 0
-                              ? "var(--pnl-pos)"
-                              : "var(--pnl-neg)",
-                        }}
-                      >
-                        {t.entryPrice === null ? "—" : formatPoints(t.pointsCaptured)}
-                      </span>{" "}
-                      •{" "}
-                      <span className="text-[var(--accent-cobalt)]">
-                        {formatR(t.rMultiple)}
-                      </span>
-                    </span>
-                  </div>
-
-                  {/* Price levels + News badge */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[var(--ink-muted)]">
-                    <span>
-                      {prices(t)}
-                    </span>
-                    {tradeNewsMatches[t.id] && (
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
-                          tradeNewsMatches[t.id].event.impact === "High"
-                            ? "bg-rose-500/20 border-rose-400/40 text-rose-400"
-                            : "bg-amber-500/20 border-amber-400/40 text-amber-400"
-                        }`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            tradeNewsMatches[t.id].event.impact === "High"
-                              ? "bg-rose-500"
-                              : "bg-amber-400"
-                          }`}
-                        />
-                        {tradeNewsMatches[t.id].badgeText}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Footer: Playbook/Discipline + Quick Edit/Delete */}
+                  );
+                return (
                   <div
-                    className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--glass-border-subtle)]"
-                    onClick={(e) => e.stopPropagation()}
+                    key={t.id}
+                    onClick={() => onPreviewTrade(t)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onPreviewTrade(t);
+                      }
+                    }}
+                    className="liquid-glass p-4 space-y-2.5 active:scale-[0.99] transition cursor-pointer"
                   >
-                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                      {t.playbookId && playbookMap.get(t.playbookId) && (
-                        <span className="liquid-pill px-2 py-0.5 rounded-full text-[10px] font-semibold truncate max-w-[150px]">
-                          {playbookMap.get(t.playbookId)}
+                    {/* Top Row: Symbol, Direction, Grade, News & Net PnL */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <span className="font-mono font-bold text-sm text-[var(--ink-primary)]">
+                          {t.symbol}
+                          {t.importantTakeaway && (
+                            <Bookmark
+                              aria-label="Important Takeaways"
+                              size={14}
+                              className="inline ml-1"
+                              fill="currentColor"
+                            />
+                          )}
                         </span>
-                      )}
-                      {t.followedPlan ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400">
-                          <CheckCircle2 className="h-3 w-3" />
-                          Disiplin
+                        <span
+                          className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border"
+                          style={{
+                            background:
+                              t.direction === "LONG"
+                                ? "var(--pnl-pos-bg)"
+                                : "var(--pnl-neg-bg)",
+                            borderColor:
+                              t.direction === "LONG"
+                                ? "var(--pnl-pos-border)"
+                                : "var(--pnl-neg-border)",
+                            color:
+                              t.direction === "LONG"
+                                ? "var(--pnl-pos)"
+                                : "var(--pnl-neg)",
+                          }}
+                        >
+                          {t.direction} ×{t.contracts}
                         </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-400">
-                          <XCircle className="h-3 w-3" />
-                          Melanggar
+                        {t.setupGrade && (
+                          <span className="liquid-pill px-2 py-0.5 rounded-full font-mono text-[10px] font-bold">
+                            {t.setupGrade}
+                          </span>
+                        )}
+                        {t.screenshots.length > 0 && (
+                          <span className="liquid-pill inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold text-[var(--accent-cobalt)]">
+                            <ImageIcon className="h-3 w-3" />
+                            {t.screenshots.length}
+                          </span>
+                        )}
+                        {renderAccountBadge(t.accountId)}
+                      </div>
+
+                      <div
+                        className="font-mono font-extrabold text-base tabular-nums shrink-0"
+                        style={{
+                          color:
+                            t.netPnl >= 0 ? "var(--pnl-pos)" : "var(--pnl-neg)",
+                        }}
+                      >
+                        {formatUsd(t.netPnl, true)}
+                      </div>
+                    </div>
+
+                    {/* Meta Row: Time, Prices, Points, R */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[var(--ink-secondary)]">
+                      <span>
+                        {formatNyTime(t.entryTime)} •{" "}
+                        {t.nySession.replace("_", " ")}
+                      </span>
+                      <span className="font-semibold">
+                        <span
+                          style={{
+                            color:
+                              t.pointsCaptured >= 0
+                                ? "var(--pnl-pos)"
+                                : "var(--pnl-neg)",
+                          }}
+                        >
+                          {t.entryPrice === null
+                            ? "—"
+                            : formatPoints(t.pointsCaptured)}
+                        </span>{" "}
+                        •{" "}
+                        <span className="text-[var(--accent-cobalt)]">
+                          {formatR(t.rMultiple)}
+                        </span>
+                      </span>
+                    </div>
+
+                    {/* Price levels + News badge */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[var(--ink-muted)]">
+                      <span>{prices(t)}</span>
+                      {tradeNewsMatches[t.id] && (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+                            tradeNewsMatches[t.id].event.impact === "High"
+                              ? "bg-rose-500/20 border-rose-400/40 text-rose-400"
+                              : "bg-amber-500/20 border-amber-400/40 text-amber-400"
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              tradeNewsMatches[t.id].event.impact === "High"
+                                ? "bg-rose-500"
+                                : "bg-amber-400"
+                            }`}
+                          />
+                          {tradeNewsMatches[t.id].badgeText}
                         </span>
                       )}
                     </div>
 
-                    <div className="inline-flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => onEditTrade(t)}
-                        aria-label="Edit Transaksi"
-                        className="liquid-pill p-1.5 rounded-full cursor-pointer"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void onDeleteTrade(t.id)}
-                        aria-label="Hapus Transaksi"
-                        className="liquid-pill p-1.5 rounded-full cursor-pointer"
-                        style={{ color: "var(--pnl-neg)" }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                    {/* Footer: Playbook/Discipline + Quick Edit/Delete */}
+                    <div
+                      className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--glass-border-subtle)]"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        {t.playbookId && playbookMap.get(t.playbookId) && (
+                          <span className="liquid-pill px-2 py-0.5 rounded-full text-[10px] font-semibold truncate max-w-[150px]">
+                            {playbookMap.get(t.playbookId)}
+                          </span>
+                        )}
+                        {t.followedPlan ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Disiplin
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-400">
+                            <XCircle className="h-3 w-3" />
+                            Melanggar
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="inline-flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onEditTrade(t)}
+                          aria-label="Edit Transaksi"
+                          className="liquid-pill p-1.5 rounded-full cursor-pointer"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void onDeleteTrade(t.id)}
+                          aria-label="Hapus Transaksi"
+                          className="liquid-pill p-1.5 rounded-full cursor-pointer"
+                          style={{ color: "var(--pnl-neg)" }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
 
@@ -1065,194 +686,220 @@ export function TradesTab({
                       </td>
                     </tr>
                   ) : (
-                    filtered.map((t) => (
-                      <tr
-                        key={t.id}
-                        onClick={() => onPreviewTrade(t)}
-                        title="Klik untuk melihat detail preview trade"
-                        className="hover:bg-[var(--glass-bg-subtle)] transition cursor-pointer"
-                      >
-                        <td className="py-4 px-5 font-mono tabular-nums text-[var(--ink-primary)] whitespace-nowrap">
-                          <div className="font-semibold">
-                            {formatNyTime(t.entryTime)}
-                          </div>
-                          <div className="text-[10px] text-[var(--ink-muted)] mt-0.5 flex flex-wrap items-center gap-1.5">
-                            <span>{t.nySession.replace("_", " ")}</span>
-                            {renderAccountBadge(t.accountId)}
-                          </div>
-                        </td>
-
-                        <td className="py-4 px-4 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-[var(--ink-primary)]">
-                              {t.symbol}
-                              {t.importantTakeaway && <Bookmark aria-label="Important Takeaways" size={14} className="inline ml-1" fill="currentColor" />}
-                            </span>
-                            <span
-                              className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold border"
-                              style={{
-                                background:
-                                  t.direction === "LONG"
-                                    ? "var(--pnl-pos-bg)"
-                                    : "var(--pnl-neg-bg)",
-                                borderColor:
-                                  t.direction === "LONG"
-                                    ? "var(--pnl-pos-border)"
-                                    : "var(--pnl-neg-border)",
-                                color:
-                                  t.direction === "LONG"
-                                    ? "var(--pnl-pos)"
-                                    : "var(--pnl-neg)",
-                              }}
-                            >
-                              {t.direction} ×{t.contracts}
-                            </span>
-                          </div>
-                        </td>
-
-                        <td className="py-4 px-4 font-mono tabular-nums text-[var(--ink-secondary)] whitespace-nowrap">
-                          {prices(t)}
-                        </td>
-
-                        <td
-                          className="py-4 px-4 font-mono tabular-nums font-bold whitespace-nowrap"
-                          style={{
-                            color:
-                              t.pointsCaptured >= 0
-                                ? "var(--pnl-pos)"
-                                : "var(--pnl-neg)",
-                          }}
+                    groups.map((group) => {
+                      const t = group.first;
+                      if (group.count > 1)
+                        return (
+                          <tr key={group.key}>
+                            <td colSpan={9}>
+                              <MultiSummary
+                                group={group}
+                                actions={actions}
+                                badge={renderAccountBadge(t.accountId)}
+                              />
+                            </td>
+                          </tr>
+                        );
+                      return (
+                        <tr
+                          key={t.id}
+                          onClick={() => onPreviewTrade(t)}
+                          title="Klik untuk melihat detail preview trade"
+                          className="hover:bg-[var(--glass-bg-subtle)] transition cursor-pointer"
                         >
-                          {t.entryPrice === null ? "—" : formatPoints(t.pointsCaptured)}
-                        </td>
+                          <td className="py-4 px-5 font-mono tabular-nums text-[var(--ink-primary)] whitespace-nowrap">
+                            <div className="font-semibold">
+                              {formatNyTime(t.entryTime)}
+                            </div>
+                            <div className="text-[10px] text-[var(--ink-muted)] mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <span>{t.nySession.replace("_", " ")}</span>
+                              {renderAccountBadge(t.accountId)}
+                            </div>
+                          </td>
 
-                        <td className="py-4 px-4 font-mono tabular-nums font-bold text-[var(--accent-cobalt)] whitespace-nowrap">
-                          {formatR(t.rMultiple)}
-                        </td>
-
-                        <td className="py-4 px-4 max-w-xs">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {t.playbookId && playbookMap.get(t.playbookId) && (
-                              <span className="liquid-pill px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
-                                {playbookMap.get(t.playbookId)}
+                          <td className="py-4 px-4 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-bold text-[var(--ink-primary)]">
+                                {t.symbol}
+                                {t.importantTakeaway && (
+                                  <Bookmark
+                                    aria-label="Important Takeaways"
+                                    size={14}
+                                    className="inline ml-1"
+                                    fill="currentColor"
+                                  />
+                                )}
                               </span>
-                            )}
-                            {t.setupGrade && (
-                              <span className="liquid-pill px-2 py-0.5 rounded-full font-mono text-[10px] font-bold">
-                                {t.setupGrade}
-                              </span>
-                            )}
-                            {t.screenshots.length > 0 && (
-                              <span className="liquid-pill inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-[var(--accent-cobalt)]">
-                                <ImageIcon className="h-3 w-3" />
-                                {t.screenshots.length}
-                              </span>
-                            )}
-                            {tradeNewsMatches[t.id] && (
                               <span
-                                title={`Diambil dekat news USD ${tradeNewsMatches[t.id].event.impact}: ${tradeNewsMatches[t.id].badgeText}`}
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
-                                  tradeNewsMatches[t.id].event.impact === "High"
-                                    ? "bg-rose-500/20 border-rose-400/40 text-rose-400"
-                                    : "bg-amber-500/20 border-amber-400/40 text-amber-400"
-                                }`}
+                                className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold border"
+                                style={{
+                                  background:
+                                    t.direction === "LONG"
+                                      ? "var(--pnl-pos-bg)"
+                                      : "var(--pnl-neg-bg)",
+                                  borderColor:
+                                    t.direction === "LONG"
+                                      ? "var(--pnl-pos-border)"
+                                      : "var(--pnl-neg-border)",
+                                  color:
+                                    t.direction === "LONG"
+                                      ? "var(--pnl-pos)"
+                                      : "var(--pnl-neg)",
+                                }}
                               >
+                                {t.direction} ×{t.contracts}
+                              </span>
+                            </div>
+                          </td>
+
+                          <td className="py-4 px-4 font-mono tabular-nums text-[var(--ink-secondary)] whitespace-nowrap">
+                            {prices(t)}
+                          </td>
+
+                          <td
+                            className="py-4 px-4 font-mono tabular-nums font-bold whitespace-nowrap"
+                            style={{
+                              color:
+                                t.pointsCaptured >= 0
+                                  ? "var(--pnl-pos)"
+                                  : "var(--pnl-neg)",
+                            }}
+                          >
+                            {t.entryPrice === null
+                              ? "—"
+                              : formatPoints(t.pointsCaptured)}
+                          </td>
+
+                          <td className="py-4 px-4 font-mono tabular-nums font-bold text-[var(--accent-cobalt)] whitespace-nowrap">
+                            {formatR(t.rMultiple)}
+                          </td>
+
+                          <td className="py-4 px-4 max-w-xs">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {t.playbookId &&
+                                playbookMap.get(t.playbookId) && (
+                                  <span className="liquid-pill px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
+                                    {playbookMap.get(t.playbookId)}
+                                  </span>
+                                )}
+                              {t.setupGrade && (
+                                <span className="liquid-pill px-2 py-0.5 rounded-full font-mono text-[10px] font-bold">
+                                  {t.setupGrade}
+                                </span>
+                              )}
+                              {t.screenshots.length > 0 && (
+                                <span className="liquid-pill inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-[var(--accent-cobalt)]">
+                                  <ImageIcon className="h-3 w-3" />
+                                  {t.screenshots.length}
+                                </span>
+                              )}
+                              {tradeNewsMatches[t.id] && (
                                 <span
-                                  className={`h-1.5 w-1.5 rounded-full ${
+                                  title={`Diambil dekat news USD ${tradeNewsMatches[t.id].event.impact}: ${tradeNewsMatches[t.id].badgeText}`}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
                                     tradeNewsMatches[t.id].event.impact ===
                                     "High"
-                                      ? "bg-rose-500"
-                                      : "bg-amber-400"
+                                      ? "bg-rose-500/20 border-rose-400/40 text-rose-400"
+                                      : "bg-amber-500/20 border-amber-400/40 text-amber-400"
                                   }`}
-                                />
-                                {tradeNewsMatches[t.id].badgeText}
+                                >
+                                  <span
+                                    className={`h-1.5 w-1.5 rounded-full ${
+                                      tradeNewsMatches[t.id].event.impact ===
+                                      "High"
+                                        ? "bg-rose-500"
+                                        : "bg-amber-400"
+                                    }`}
+                                  />
+                                  {tradeNewsMatches[t.id].badgeText}
+                                </span>
+                              )}
+                            </div>
+                            {t.tagIds.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 mt-1">
+                                {t.tagIds.slice(0, 3).map((tid) => {
+                                  const tg = tagMap.get(tid);
+                                  if (!tg) return null;
+                                  return (
+                                    <span
+                                      key={tid}
+                                      className="text-[10px] text-[var(--ink-muted)]"
+                                    >
+                                      #{tg.label}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="py-4 px-4 whitespace-nowrap">
+                            {t.followedPlan ? (
+                              <span
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border"
+                                style={{
+                                  background: "var(--pnl-pos-bg)",
+                                  borderColor: "var(--pnl-pos-border)",
+                                  color: "var(--pnl-pos)",
+                                }}
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Disiplin
+                              </span>
+                            ) : (
+                              <span
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border"
+                                style={{
+                                  background: "var(--pnl-neg-bg)",
+                                  borderColor: "var(--pnl-neg-border)",
+                                  color: "var(--pnl-neg)",
+                                }}
+                              >
+                                <XCircle className="h-3.5 w-3.5" />
+                                Melanggar
                               </span>
                             )}
-                          </div>
-                          {t.tagIds.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5 mt-1">
-                              {t.tagIds.slice(0, 3).map((tid) => {
-                                const tg = tagMap.get(tid);
-                                if (!tg) return null;
-                                return (
-                                  <span
-                                    key={tid}
-                                    className="text-[10px] text-[var(--ink-muted)]"
-                                  >
-                                    #{tg.label}
-                                  </span>
-                                );
-                              })}
+                          </td>
+
+                          <td
+                            className="py-4 px-4 text-right font-mono tabular-nums font-bold whitespace-nowrap"
+                            style={{
+                              color:
+                                t.netPnl >= 0
+                                  ? "var(--pnl-pos)"
+                                  : "var(--pnl-neg)",
+                            }}
+                          >
+                            {formatUsd(t.netPnl, true)}
+                          </td>
+
+                          <td
+                            className="py-4 px-5 text-right whitespace-nowrap"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => onEditTrade(t)}
+                                title="Edit Transaksi"
+                                className="liquid-pill p-2 rounded-full cursor-pointer"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void onDeleteTrade(t.id)}
+                                title="Hapus Transaksi"
+                                className="liquid-pill p-2 rounded-full cursor-pointer"
+                                style={{ color: "var(--pnl-neg)" }}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
                             </div>
-                          )}
-                        </td>
-
-                        <td className="py-4 px-4 whitespace-nowrap">
-                          {t.followedPlan ? (
-                            <span
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border"
-                              style={{
-                                background: "var(--pnl-pos-bg)",
-                                borderColor: "var(--pnl-pos-border)",
-                                color: "var(--pnl-pos)",
-                              }}
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              Disiplin
-                            </span>
-                          ) : (
-                            <span
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border"
-                              style={{
-                                background: "var(--pnl-neg-bg)",
-                                borderColor: "var(--pnl-neg-border)",
-                                color: "var(--pnl-neg)",
-                              }}
-                            >
-                              <XCircle className="h-3.5 w-3.5" />
-                              Melanggar
-                            </span>
-                          )}
-                        </td>
-
-                        <td
-                          className="py-4 px-4 text-right font-mono tabular-nums font-bold whitespace-nowrap"
-                          style={{
-                            color:
-                              t.netPnl >= 0
-                                ? "var(--pnl-pos)"
-                                : "var(--pnl-neg)",
-                          }}
-                        >
-                          {formatUsd(t.netPnl, true)}
-                        </td>
-
-                        <td
-                          className="py-4 px-5 text-right whitespace-nowrap"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => onEditTrade(t)}
-                              title="Edit Transaksi"
-                              className="liquid-pill p-2 rounded-full cursor-pointer"
-                            >
-                              <Edit3 className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void onDeleteTrade(t.id)}
-                              title="Hapus Transaksi"
-                              className="liquid-pill p-2 rounded-full cursor-pointer"
-                              style={{ color: "var(--pnl-neg)" }}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

@@ -48,14 +48,16 @@ const ACCOUNT_COLORS = [
 
 function heatCell(pnl: number, ratio: number): React.CSSProperties {
   if (!pnl) return {};
-  const ink = "rgb(var(--tone) / " + (0.1 + ratio * 0.19).toFixed(3) + ")";
+  if (pnl < 0) {
+    const intensity=0.075+ratio*0.1;
+    return {
+      background: "linear-gradient(150deg, rgb(205 100 115 / "+intensity+"), rgb(167 79 94 / "+intensity*0.52+"))",
+      borderColor:"rgb(205 112 126 / "+(0.22+ratio*0.18)+")",
+      color:"var(--calendar-loss)",
+    };
+  }
   return {
-    background:
-      pnl > 0
-        ? ink
-        : "repeating-linear-gradient(135deg, transparent 0 5px, " +
-          ink +
-          " 5px 6px)",
+    background: "rgb(var(--tone) / " + (0.1 + ratio * 0.19).toFixed(3) + ")",
     borderColor: "rgb(var(--tone) / " + (0.22 + ratio * 0.34).toFixed(3) + ")",
   };
 }
@@ -761,7 +763,7 @@ export function CalendarTab({
                                   color:
                                     stat.netPnl >= 0
                                       ? "var(--pnl-pos)"
-                                      : "var(--pnl-neg)",
+                                      : "var(--calendar-loss)",
                                 }}
                               >
                                 <span className="sm:hidden">
@@ -796,6 +798,7 @@ export function CalendarTab({
                                     : "bg-rose-400"
                                 }`}
                                 style={{
+                                  background: stat.netPnl < 0 ? "rgb(212 129 141 / 0.72)" : undefined,
                                   width: `${Math.max(18, Math.round(rawRatio * 100))}%`,
                                 }}
                               />
@@ -828,7 +831,7 @@ export function CalendarTab({
                             week.weekPnl > 0
                               ? "text-emerald-300"
                               : week.weekPnl < 0
-                                ? "text-rose-300"
+                                ? "text-[var(--calendar-loss)]"
                                 : "text-white/45"
                           }`}
                         >
