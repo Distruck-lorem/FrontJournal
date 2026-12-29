@@ -50,6 +50,7 @@ import { LiquidSelect } from "@/components/ui/LiquidSelect";
 import { formatIdr, formatUsd } from "./formatters";
 
 interface PropFirmHubTabProps {
+  hiddenIds: ReadonlySet<string>;
   accounts: JournalAccount[];
   trades: JournalTrade[];
   transactions: PropFirmTransactionItem[];
@@ -127,6 +128,7 @@ function txStatusClasses(status: PropTxStatus): string {
 }
 
 export function PropFirmHubTab({
+  hiddenIds,
   accounts,
   trades,
   transactions,
@@ -232,6 +234,7 @@ export function PropFirmHubTab({
       if (ledgerAccountFilter === "UNLINKED" && tx.accountId != null)
         return false;
       if (
+        !hiddenIds.has(ledgerAccountFilter) &&
         ledgerAccountFilter !== "ALL" &&
         ledgerAccountFilter !== "UNLINKED" &&
         tx.accountId !== ledgerAccountFilter
@@ -253,6 +256,7 @@ export function PropFirmHubTab({
     transactions,
     ledgerFilter,
     ledgerAccountFilter,
+    hiddenIds,
     ledgerSearch,
     accountNameMap,
   ]);
@@ -1188,7 +1192,7 @@ export function PropFirmHubTab({
 
                       <LiquidSelect
                         ariaLabel="Filter berdasarkan akun"
-                        value={ledgerAccountFilter}
+                        value={hiddenIds.has(ledgerAccountFilter) ? "ALL" : ledgerAccountFilter}
                         onChange={setLedgerAccountFilter}
                         className="w-full sm:w-44"
                         triggerClassName="liquid-input px-3 py-1.5 rounded-full text-xs font-medium"
@@ -1203,7 +1207,7 @@ export function PropFirmHubTab({
                             label: "Tanpa Akun / Akun Lama",
                           },
                           ...accounts
-                            .filter((a) => !isPracticeAccount(a))
+                            .filter((a) => !isPracticeAccount(a) && !hiddenIds.has(a.id))
                             .map((a) => ({ value: a.id, label: a.name })),
                         ]}
                       />
@@ -1652,7 +1656,7 @@ export function PropFirmHubTab({
                     >
                       <option value="">Tanpa Akun / Akun Lama</option>
                       {accounts
-                        .filter((a) => !isPracticeAccount(a))
+                        .filter((a) => !isPracticeAccount(a) && (!hiddenIds.has(a.id) || a.id === txAccountId))
                         .map((a) => (
                           <option key={a.id} value={a.id}>
                             {a.name}

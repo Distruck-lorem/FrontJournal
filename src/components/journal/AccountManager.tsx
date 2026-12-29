@@ -1,14 +1,9 @@
 import { useMemo, useState } from "react";
 import {
   ArrowUpRight,
-  Archive,
   BookOpen,
   ChartNoAxesCombined,
-  ChevronRight,
   FileSpreadsheet,
-  FlaskConical,
-  Plus,
-  Search,
   Settings2,
   Trash2,
   Wallet,
@@ -22,7 +17,10 @@ import {
 } from "@/lib/account-overview";
 import { formatUsd, formatNyTime } from "./formatters";
 
-export interface ManagerProps {
+import { AccountDirectory } from "./AccountPicker";
+import type { AccountVisibility } from "@/lib/account-directory";
+
+export interface ManagerProps extends AccountVisibility {
   accounts: JournalAccount[];
   trades: JournalTrade[];
   selectedAccountId: string;
@@ -32,8 +30,6 @@ export interface ManagerProps {
   onEditAccount: (a: JournalAccount) => void;
   onRefresh: (id?: string) => Promise<void>;
 }
-const groups = ["Semua", "Aktif", "Latihan", "Riwayat"] as const;
-const icons = { Aktif: Wallet, Latihan: FlaskConical, Riwayat: Archive };
 const emptyStats = {
   net: 0,
   closed: 0,
@@ -43,6 +39,9 @@ const emptyStats = {
   last: "",
 };
 export function AccountManager({
+  hiddenIds,
+  onHidden,
+  storageError,
   accounts,
   trades,
   selectedAccountId,
@@ -53,244 +52,139 @@ export function AccountManager({
   onRefresh,
   onImport,
 }: ManagerProps & { onImport: (id: string) => void }) {
-  const [filter, filterBy] = useState<(typeof groups)[number]>("Semua");
-  const [query, search] = useState("");
   const stats = useMemo(() => accountStats(trades), [trades]);
-  const ordered = useMemo(
-    () =>
-      [...accounts].sort(
-        (a, b) =>
-          groups.indexOf(accountGroup(a)) - groups.indexOf(accountGroup(b)),
-      ),
-    [accounts],
-  );
-  const rows = ordered.filter(
-    (a) =>
-      (filter === "Semua" || accountGroup(a) === filter) &&
-      [a.name, a.firmName, a.defaultSymbol, statusLabel(a), accountGroup(a)]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
-  const current = rows.find((a) => a.id === selectedAccountId);
-  function clear() {
-    search("");
-    filterBy("Semua");
-  }
+  const a = accounts.find((account) => account.id === selectedAccountId);
+  const s = stats.get(selectedAccountId) ?? emptyStats;
+  const group = a && accountGroup(a);
   return (
-    <section
-      className="am-grid"
-      style={{
-        gridTemplateRows:
-          "repeat(" + (Math.max(1, rows.length) + 2) + ", auto) 1fr",
-      }}
-      aria-label="Kelola akun trading"
-    >
-      <div className="am-list">
-        <div className="am-tools">
-          <div className="am-search">
-            <Search size={15} />
-            <input
-              type="search"
-              className="liquid-input"
-              value={query}
-              aria-label="Cari akun"
-              placeholder="Cari nama, firm, atau simbol"
-              onChange={(e) => search(e.target.value)}
-            />
-          </div>
-          <button
-            type="button"
-            className="liquid-cta"
-            onClick={() => {
-              clear();
-              onCreateAccount();
-            }}
-          >
-            <Plus size={16} />
-            Tambah akun
-          </button>
-        </div>
-        <div className="am-filters" role="group" aria-label="Jenis akun">
-          {groups.map((g) => (
-            <button
-              key={g}
-              type="button"
-              aria-pressed={filter === g}
-              onClick={() => filterBy(g)}
-            >
-              {g}
-              <span>
-                {g === "Semua"
-                  ? accounts.length
-                  : accounts.filter((a) => accountGroup(a) === g).length}
-              </span>
-            </button>
-          ))}
-        </div>
-        {rows.map((a) => {
-          const s = stats.get(a.id) ?? emptyStats;
-          const group = accountGroup(a),
-            Icon = icons[group];
-          const selected = current?.id === a.id;
+    <section className="am-grid" aria-label="Kelola akun trading">
+      <AccountDirectory
+        directoryAccounts={accounts}
+        selectedAccountId={selectedAccountId}
+        onAccount={onAccount}
+        hiddenIds={hiddenIds}
+        onHidden={onHidden}
+        storageError={storageError}
+        onCreateAccount={onCreateAccount}
+        summary={(account) => {
+          const item = stats.get(account.id) ?? emptyStats;
           return (
-            <div key={a.id} className="am-row">
+            <>
+              {" "}
+              · {item.closed + item.open} trade
+              {item.closed ? " · " + formatUsd(item.net, true) : ""}
+            </>
+          );
+        }}
+      />
+      {a ? (
+        <div className="am-panel liquid-glass" key={a.id}>
+          <div className="am-caption">
+            <span>
+              {group === "Riwayat"
+                ? "Riwayat akun"
+                : group === "Latihan"
+                  ? "Akun latihan"
+                  : "Akun aktif"}
+            </span>
+            <span>{statusLabel(a)}</span>
+          </div>
+          <div className="am-title">
+            <div>
+              <h2>{a.name}</h2>
+              <p>
+                {a.firmName || a.defaultSymbol} ·{" "}
+                {s.last
+                  ? "Terakhir " + formatNyTime(s.last) + " ET"
+                  : "Belum ada transaksi"}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="liquid-pill"
+              onClick={() => {
+                onEditAccount(a);
+              }}
+            >
+              <Settings2 size={15} />
+              Edit akun
+            </button>
+          </div>
+          <div className="am-kpis">
+            <div>
+              <small>Ekuitas</small>
+              <b>{formatUsd(a.initialBalance + s.net)}</b>
+            </div>
+            <div>
+              <small>Net P&amp;L</small>
+              <b>{formatUsd(s.net, true)}</b>
+            </div>
+            <div>
+              <small>Trade selesai</small>
+              <b>{s.closed}</b>
+            </div>
+            <div>
+              <small>Win rate</small>
+              <b>
+                {s.decisive
+                  ? ((100 * s.wins) / s.decisive).toFixed(1) + "%"
+                  : "—"}
+              </b>
+            </div>
+          </div>
+          <div className="am-actions">
+            <button
+              type="button"
+              className="liquid-cta"
+              onClick={() => onView(a.id, "trades")}
+            >
+              <BookOpen size={15} />
+              Buka jurnal
+              <ArrowUpRight size={14} />
+            </button>
+            <button
+              type="button"
+              className="liquid-pill"
+              onClick={() => onView(a.id, "analytics")}
+            >
+              <ChartNoAxesCombined size={15} />
+              Analitik
+            </button>
+            {group !== "Riwayat" && (
               <button
                 type="button"
-                className="am-choice liquid-glass"
-                aria-pressed={selected}
-                onClick={(e) => {
-                  onAccount(a.id);
-                  const el = e.currentTarget;
-                  if (window.matchMedia("(max-width: 919px)").matches)
-                    requestAnimationFrame(() =>
-                      el.scrollIntoView({ block: "start" }),
-                    );
-                }}
+                className="liquid-pill"
+                onClick={() => onImport(a.id)}
               >
-                <span className="am-icon">
-                  <Icon size={17} />
-                </span>
-                <span className="am-identity">
-                  <strong>{a.name}</strong>
-                  <small>
-                    {statusLabel(a)} · {a.defaultSymbol}
-                  </small>
-                </span>
-                <span className="am-amount">
-                  <b>{s.closed ? formatUsd(s.net, true) : "—"}</b>
-                  <small>{s.closed + s.open} trade</small>
-                </span>
-                <ChevronRight size={15} />
-              </button>
-              {selected && (
-                <div className="am-panel liquid-glass" key={a.id}>
-                  <div className="am-caption">
-                    <span>
-                      {group === "Riwayat"
-                        ? "Riwayat akun"
-                        : group === "Latihan"
-                          ? "Akun latihan"
-                          : "Akun aktif"}
-                    </span>
-                    <span>{statusLabel(a)}</span>
-                  </div>
-                  <div className="am-title">
-                    <div>
-                      <h2>{a.name}</h2>
-                      <p>
-                        {a.firmName || a.defaultSymbol} ·{" "}
-                        {s.last
-                          ? "Terakhir " + formatNyTime(s.last) + " ET"
-                          : "Belum ada transaksi"}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      className="liquid-pill"
-                      onClick={() => {
-                        clear();
-                        onEditAccount(a);
-                      }}
-                    >
-                      <Settings2 size={15} />
-                      Edit akun
-                    </button>
-                  </div>
-                  <div className="am-kpis">
-                    <div>
-                      <small>Ekuitas</small>
-                      <b>{formatUsd(a.initialBalance + s.net)}</b>
-                    </div>
-                    <div>
-                      <small>Net P&amp;L</small>
-                      <b>{formatUsd(s.net, true)}</b>
-                    </div>
-                    <div>
-                      <small>Trade selesai</small>
-                      <b>{s.closed}</b>
-                    </div>
-                    <div>
-                      <small>Win rate</small>
-                      <b>
-                        {s.decisive
-                          ? ((100 * s.wins) / s.decisive).toFixed(1) + "%"
-                          : "—"}
-                      </b>
-                    </div>
-                  </div>
-                  <div className="am-actions">
-                    <button
-                      type="button"
-                      className="liquid-cta"
-                      onClick={() => onView(a.id, "trades")}
-                    >
-                      <BookOpen size={15} />
-                      Buka jurnal
-                      <ArrowUpRight size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="liquid-pill"
-                      onClick={() => onView(a.id, "analytics")}
-                    >
-                      <ChartNoAxesCombined size={15} />
-                      Analitik
-                    </button>
-                    {group !== "Riwayat" && (
-                      <button
-                        type="button"
-                        className="liquid-pill"
-                        onClick={() => onImport(a.id)}
-                      >
-                        <FileSpreadsheet size={15} />
-                        Import CSV
-                      </button>
-                    )}
-                  </div>
-                  {group === "Riwayat" && (
-                    <p>
-                      Riwayat tetap bisa ditinjau. Gunakan akun aktif untuk
-                      trade baru atau impor.
-                    </p>
-                  )}
-                  {Boolean(s.open) && (
-                    <p>{s.open} trade terbuka belum masuk dalam statistik.</p>
-                  )}
-                  <AccountTerms account={a} />
-                  {accounts.length > 1 && (
-                    <RemoveAccount
-                      account={a}
-                      count={s.closed + s.open}
-                      onRefresh={onRefresh}
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
-        {!rows.length && (
-          <div className="am-empty">
-            <p>
-              {accounts.length
-                ? "Tidak ada akun yang cocok."
-                : "Tambahkan akun pertamamu."}
-            </p>
-            {accounts.length > 0 && (
-              <button type="button" className="liquid-pill" onClick={clear}>
-                Reset filter
+                <FileSpreadsheet size={15} />
+                Import CSV
               </button>
             )}
           </div>
-        )}
-      </div>
-      {!current && (
+          {group === "Riwayat" && (
+            <p>
+              Riwayat tetap bisa ditinjau. Gunakan akun aktif untuk trade baru
+              atau impor.
+            </p>
+          )}
+          {Boolean(s.open) && (
+            <p>{s.open} trade terbuka belum masuk dalam statistik.</p>
+          )}
+          <AccountTerms account={a} />
+          {accounts.length > 1 && (
+            <RemoveAccount
+              account={a}
+              count={s.closed + s.open}
+              onRefresh={onRefresh}
+            />
+          )}
+        </div>
+      ) : (
         <div className="am-idle liquid-glass">
           <Wallet size={27} />
-          <h2>{rows.length ? "Pilih akun" : "Tidak ada pilihan"}</h2>
+          <h2>Pilih akun</h2>
           <p>
-            {rows.length
+            {accounts.length
               ? "Pilih akun untuk melihat kinerja, jurnal, dan aturan."
               : "Coba ubah filter atau tambah akun."}
           </p>

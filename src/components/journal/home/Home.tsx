@@ -16,7 +16,6 @@ import {
   Bookmark,
   Brain,
   CalendarDays,
-  Check,
   ChevronDown,
   Eye,
   EyeOff,
@@ -45,6 +44,7 @@ import {
 } from "lucide-react";
 import type { JournalTrade, JournalAccount } from "@/types/journal";
 import type { PropFirmTransactionItem } from "@/lib/prop-hub";
+import { AccountDirectory } from "../AccountPicker";
 import type { ScopeControl } from "@/lib/journal-scope";
 import type { WorkspaceTab } from "../JournalApp";
 import { dashboardStats, nyDay, type Days } from "./metrics";
@@ -62,15 +62,13 @@ interface Props {
   covered: boolean;
   onIntro: () => void;
   userId: string;
-  accountOptions: ScopeControl["accountOptions"];
-  accountId: string;
+  scope: ScopeControl;
   trades: JournalTrade[];
   accounts: JournalAccount[];
   selected: JournalAccount[];
   transactions: PropFirmTransactionItem[];
   payoutStatus: "loading" | "ready" | "error";
   retryPayouts: () => void;
-  onAccount: (id: string) => void;
   navigate: (tab: WorkspaceTab) => void;
   onTrade: () => void;
   onLogout: () => void;
@@ -232,21 +230,20 @@ export function Home({
   covered,
   onIntro,
   userId,
-  accountOptions,
-  accountId,
+  scope,
   trades,
   accounts,
   selected,
   transactions,
   payoutStatus,
   retryPayouts,
-  onAccount,
   navigate,
   onReview,
   onNews,
   onLogout,
   onTrade,
 }: Props) {
+  const { selectedAccountId: accountId, accountOptions } = scope;
   const key = "fj:home:v1:" + userId + ":";
   const [item, setItem] = useState(() => readGoal(key + "goal"));
   const [effects, setEffects] = useState(() => readEffects(key + "effects"));
@@ -280,7 +277,7 @@ export function Home({
   const paidReady = payoutStatus === "ready";
   const account =
     accountOptions.find((o) => o.value === accountId)?.label ??
-    "Belum ada akun";
+    (scope.hiddenIds.size ? "Pilih akun" : "Belum ada akun");
   const progress = (100 * goalSaved) / item.goal;
   function save(field: string, value: unknown) {
     try {
@@ -709,23 +706,9 @@ export function Home({
         )}
         {panel === "period" && (
           <>
-            <label>
-              Akun trading
-              <select
-                value={accountId}
-                onChange={(e) => onAccount(e.target.value)}
-              >
-                {accountOptions.map((a) => (
-                  <option key={a.value} value={a.value}>
-                    {a.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <AccountDirectory {...scope} />
             <p className="note">
-              Trade evaluasi tidak dihitung di beranda. Tanggal mengikuti waktu
-              New York. Pilihan akun berlaku juga di Analitik, Jurnal, Kalender
-              dan Playbook.
+              Trade evaluasi tidak dihitung di beranda. Waktu New York.
             </p>
             <button
               className="period-option"
@@ -733,20 +716,22 @@ export function Home({
             >
               Kelola akun <Wallet />
             </button>
-            {([7, 30, 90, "all"] as const).map((d) => (
-              <button
-                key={d}
-                className="period-option"
-                onClick={() => {
-                  setDays(d);
-                  save("days", d);
-                  open(null);
-                }}
-              >
-                {periodName(d)}
-                {days === d && <Check />}
-              </button>
-            ))}
+            <div className="ad-periods">
+              {([7, 30, 90, "all"] as const).map((d) => (
+                <button
+                  key={d}
+                  aria-pressed={days === d}
+                  className="period-option"
+                  onClick={() => {
+                    setDays(d);
+                    save("days", d);
+                    open(null);
+                  }}
+                >
+                  {periodName(d)}
+                </button>
+              ))}
+            </div>
             <button className="primary" onClick={() => open(null)}>
               Selesai
             </button>

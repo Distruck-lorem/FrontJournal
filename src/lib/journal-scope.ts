@@ -1,3 +1,4 @@
+import type { AccountVisibility } from "./account-directory";
 import {
   getAccountBadgeMeta,
   isPracticeAccount,
@@ -10,7 +11,8 @@ type Account = Pick<
   "id" | "name" | "lifecycleStatus" | "accountType" | "firmName"
 >;
 type Option = { value: string; label: string; sublabel?: string };
-export type ScopeControl = {
+export type ScopeControl = AccountVisibility & {
+  directoryAccounts: JournalAccount[];
   accountOptions: Option[];
   selectedAccountId: string;
   onAccount: (id: string) => void;
@@ -26,6 +28,7 @@ export function accountLabel(a: Pick<Account, "name"> & Partial<Account>) {
 export function journalScopes<T extends Account>(
   accounts: T[],
   trades: Pick<JournalTrade, "accountId" | "entryTime">[],
+  hidden: ReadonlySet<string> = new Set(),
 ) {
   const active = accounts.filter((a) => !isRetiredLifecycle(a.lifecycleStatus));
   const main = accounts.filter((a) => !isPracticeAccount(a));
@@ -46,7 +49,9 @@ export function journalScopes<T extends Account>(
       t.accountId,
       Math.max(latest.get(t.accountId) ?? 0, Date.parse(t.entryTime)),
     );
-  for (const a of [...active, ...retired]) {
+  // Hiding affects individual choices only, never historical totals.
+  const shownRetired = retired.filter((a) => !hidden.has(a.id));
+  for (const a of [...active, ...shownRetired]) {
     add(
       a.id,
       accountLabel(a),
@@ -78,7 +83,12 @@ export function journalScopes<T extends Account>(
     );
   }
   const history = main
-    .filter((a) => isRetiredLifecycle(a.lifecycleStatus) && latest.has(a.id))
+    .filter(
+      (a) =>
+        isRetiredLifecycle(a.lifecycleStatus) &&
+        !hidden.has(a.id) &&
+        latest.has(a.id),
+    )
     .sort((a, b) => latest.get(b.id)! - latest.get(a.id)!);
   // Prefer live trading. An empty replacement account should not hide the last journal.
   const initial =
@@ -86,6 +96,6 @@ export function journalScopes<T extends Account>(
     history[0] ??
     live[0] ??
     active[0] ??
-    accounts[0];
+    shownRetired[0];
   return { active, pools, options, initialId: initial?.id ?? "ALL" };
 }

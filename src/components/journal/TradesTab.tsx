@@ -1,4 +1,5 @@
 "use client";
+import { AccountPicker } from "./AccountPicker";
 import type { ScopeControl } from "@/lib/journal-scope";
 
 import { useMemo, useState } from "react";
@@ -16,7 +17,6 @@ import {
   ShieldAlert,
   Table2,
   Trash2,
-  Wallet,
   XCircle,
 } from "lucide-react";
 import type { TradeNewsMatch } from "@/lib/economic-news";
@@ -30,7 +30,8 @@ import type {
 import { formatNyTime, formatPoints, formatR, formatUsd } from "./formatters";
 import { LiquidSelect } from "@/components/ui/LiquidSelect";
 
-interface TradesTabProps extends ScopeControl {
+interface TradesTabProps {
+  scope: ScopeControl;
   trades: JournalTrade[];
   accounts?: JournalAccount[];
 
@@ -94,9 +95,7 @@ function formatChapterDate(dateKey: string): string {
 export function TradesTab({
   trades,
   accounts = [],
-  selectedAccountId: accountFilter,
-  onAccount: setAccountFilter,
-  accountOptions,
+  scope,
   playbooks,
   tags,
   tradeNewsMatches,
@@ -350,18 +349,7 @@ export function TradesTab({
           <div className="fj-filter-fields">
             {" "}
             {accounts.length > 1 && (
-              <LiquidSelect
-                ariaLabel="Filter akun jurnal"
-                value={accountFilter}
-                onChange={setAccountFilter}
-                className="col-span-2 sm:col-span-1 w-full sm:w-52"
-                triggerClassName="liquid-pill px-3.5 py-2 rounded-full text-xs font-semibold"
-                menuMinWidth={240}
-                icon={
-                  <Wallet className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                }
-                options={accountOptions}
-              />
+              <AccountPicker scope={scope} label="Filter akun jurnal" className="col-span-2 sm:col-span-1 w-full sm:w-52" />
             )}
             <LiquidSelect
               ariaLabel="Filter arah posisi"

@@ -50,7 +50,8 @@ import type {
 } from "@/types/journal";
 import { Wordmark, JournalIntro, SignalWave } from "../FrontMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { LiquidSelect } from "@/components/ui/LiquidSelect";
+import { AccountPicker } from "./AccountPicker";
+import { hiddenAccounts } from "@/lib/account-directory";
 import "./workspace.css";
 import { journalScopes } from "@/lib/journal-scope";
 import { Home } from "./home/Home";
@@ -164,6 +165,8 @@ function Workspace({
   );
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
   const [data, setData] = useState<JournalBootstrapData | null>(null);
+  const [hiddenIds, setHiddenIds] = useState(() => new Set<string>());
+  const [storageError, setStorageError] = useState(false);
   const [choice, setSelectedAccountId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [loadingSample, setLoadingSample] = useState(false);
@@ -230,6 +233,12 @@ function Workspace({
     }
     if (!res.ok) throw new Error("Gagal memuat data jurnal.");
     const json = (await res.json()) as JournalBootstrapData;
+    try {
+      const raw = localStorage.getItem("fj-hidden-accounts:" + json.user.id);
+      setHiddenIds(hiddenAccounts(json.accounts, raw));
+    } catch {
+      // Storage may be blocked. The current session can still filter accounts.
+    }
     setData(json);
     setLoading(false);
   }, [router]);
@@ -279,8 +288,8 @@ function Workspace({
   }, [fetchJournal, fetchNews, fetchPropTransactions]);
 
   const scopes = useMemo(
-    () => journalScopes(data?.accounts ?? [], data?.trades ?? []),
-    [data],
+    () => journalScopes(data?.accounts ?? [], data?.trades ?? [], hiddenIds),
+    [data, hiddenIds],
   );
   const selectedAccountId = scopes.pools.has(choice)
     ? choice
@@ -297,7 +306,32 @@ function Workspace({
     const ids = new Set(pool?.map((a) => a.id));
     return data?.trades.filter((t) => ids.has(t.accountId)) ?? [];
   }, [data, pool]);
+  function onHidden(id: string, hide: boolean) {
+    const account = data?.accounts.find(a => a.id === id);
+    if (!data || !account || !isRetiredLifecycle(account.lifecycleStatus)) return;
+    const next = new Set(hiddenIds);
+    if (hide) next.add(id);
+    else next.delete(id);
+    if (hide && selectedAccountId === id) {
+      const fallback = activeAccounts.find(a => !isPracticeAccount(a)) ?? activeAccounts[0]
+        ?? data.accounts.find(a => !next.has(a.id));
+      setSelectedAccountId(fallback?.id ?? "");
+    } else if (!hide) {
+      // Restoring history must not silently replace a live selection.
+      setSelectedAccountId(pool ? selectedAccountId : id);
+    }
+    setHiddenIds(next);
+    try {
+      localStorage.setItem("fj-hidden-accounts:" + data.user.id, JSON.stringify([...next]));
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }
+  const visibility = { hiddenIds, onHidden, storageError };
   const scopeControl = {
+    ...visibility,
+    directoryAccounts: data?.accounts ?? [],
     selectedAccountId,
     onAccount: setSelectedAccountId,
     accountOptions: scopes.options,
@@ -796,9 +830,7 @@ function Workspace({
           covered={tradeModalOpen || newsDrawerOpen || !!review}
           onIntro={onIntro}
           userId={data.user.id}
-          accountOptions={scopes.options}
-          accountId={selectedAccountId}
-          onAccount={setSelectedAccountId}
+          scope={scopeControl}
           trades={visibleTrades}
           accounts={data.accounts}
           selected={pool ?? []}
@@ -827,15 +859,7 @@ function Workspace({
                 <Wordmark />
               </button>
               <div className="fj-switch">
-                <LiquidSelect
-                  ariaLabel="Pilih akun trading"
-                  value={selectedAccountId}
-                  onChange={setSelectedAccountId}
-                  className="fj-account"
-                  triggerClassName="liquid-pill h-10 px-3 text-xs font-medium"
-                  menuMinWidth={220}
-                  options={scopes.options}
-                />
+                <AccountPicker scope={scopeControl} label="Pilih akun trading" className="fj-account" />
                 {activeAccount && activeTab !== "import" && (
                   <button
                     type="button"
@@ -1247,7 +1271,7 @@ function Workspace({
                 key={calendarFocusDate ?? "month"}
                 trades={visibleTrades}
                 accounts={pool ?? []}
-                {...scopeControl}
+                scope={scopeControl}
                 dailyCalendar={summary.dailyCalendar}
                 breachInfoByAccount={breachInfoByAccount}
                 focusDate={calendarFocusDate}
@@ -1276,7 +1300,7 @@ function Workspace({
               <TradesTab
                 trades={visibleTrades}
                 accounts={data.accounts}
-                {...scopeControl}
+                scope={scopeControl}
                 playbooks={data.playbooks}
                 tags={data.tags}
                 tradeNewsMatches={allTradeNewsMatches}
@@ -1293,6 +1317,7 @@ function Workspace({
 
             {activeTab === "prop-hub" && (
               <PropFirmHubTab
+                hiddenIds={hiddenIds}
                 accounts={data.accounts}
                 trades={data.trades}
                 transactions={propTransactions}
@@ -1323,6 +1348,7 @@ function Workspace({
 
             {activeTab === "import" && (
               <ImportAccountsTab
+                {...visibility}
                 accounts={data.accounts}
                 startWithImport={startWithImport}
                 trades={data.trades}
@@ -1384,6 +1410,7 @@ function Workspace({
 
       {review && (
         <AiReviewDrawer
+          hiddenIds={hiddenIds}
           key={data.user.id}
           data={data}
           initialAccount={review.accountId}

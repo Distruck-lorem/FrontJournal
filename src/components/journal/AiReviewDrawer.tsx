@@ -35,6 +35,7 @@ const topics = [
   "Bandingkan sesi",
 ];
 type Props = {
+  hiddenIds?: ReadonlySet<string>;
   data: JournalSource;
   initialAccount: string;
   tradeId?: string;
@@ -125,7 +126,7 @@ export function AiReviewDrawer(props: Props) {
               <option value="" disabled>
                 Pilih satu akun
               </option>
-              {data.accounts.map((a) => (
+              {data.accounts.filter(a => !props.hiddenIds?.has(a.id) || a.id === accountId).map((a) => (
                 <option key={a.id} value={a.id}>
                   {accountLabel(a)}
                 </option>

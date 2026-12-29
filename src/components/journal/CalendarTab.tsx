@@ -1,4 +1,5 @@
 "use client";
+import { AccountPicker } from "./AccountPicker";
 import type { ScopeControl } from "@/lib/journal-scope";
 
 import { useMemo, useRef, useState } from "react";
@@ -21,10 +22,10 @@ import {
   type AccountLifecycleStatus,
 } from "@/lib/prop-hub";
 import type { JournalAccount, JournalTrade } from "@/types/journal";
-import { LiquidSelect } from "@/components/ui/LiquidSelect";
 import { formatNyTime, formatPoints, formatR, formatUsd } from "./formatters";
 
-interface CalendarTabProps extends ScopeControl {
+interface CalendarTabProps {
+  scope: ScopeControl;
   trades: JournalTrade[];
   dailyCalendar: AnalyticsSummary["dailyCalendar"];
   accounts: JournalAccount[];
@@ -127,9 +128,7 @@ function formatCompactMobileUsd(value: number): string {
 export function CalendarTab({
   trades: filteredTrades,
   dailyCalendar,
-  selectedAccountId: accountFilter,
-  onAccount: setAccountFilter,
-  accountOptions,
+  scope,
   accounts,
   breachInfoByAccount,
   eventsByNyDate,
@@ -438,25 +437,17 @@ export function CalendarTab({
 
         {/* Overall Account Filter + Account Legend */}
         <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
-          <LiquidSelect
-            ariaLabel="Filter akun kalender"
-            value={accountFilter}
-            onChange={setAccountFilter}
-            className="w-full sm:w-64 shrink-0"
-            triggerClassName="liquid-pill h-9 px-3.5 rounded-full text-xs font-semibold"
-            menuMinWidth={240}
-            options={accountOptions}
-          />
+          <AccountPicker scope={scope} label="Filter akun kalender" className="w-full sm:w-64 shrink-0" />
           {accounts.length > 1 && (
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {accounts.map((acc) => {
+              {accounts.filter(acc => !scope.hiddenIds.has(acc.id)).map((acc) => {
                 const meta = accountMeta.get(acc.id);
                 if (!meta) return null;
                 return (
                   <button
                     key={acc.id}
                     type="button"
-                    onClick={() => setAccountFilter(acc.id)}
+                    onClick={() => scope.onAccount(acc.id)}
                     title={`${acc.name} • ${meta.badge.label}`}
                     className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full liquid-pill text-[10px] font-semibold cursor-pointer"
                   >
