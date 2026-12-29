@@ -146,7 +146,7 @@ export async function hasIntroGap(blob: Blob) {
         const count = run.getUint32(4);
         if (pos + count * stride > run.byteLength) continue;
         let elapsed = 0;
-        for (let i = 0; i < count && elapsed < 2.2; i++, pos += stride) {
+        for (let i = 0; i < count && elapsed < 3.2; i++, pos += stride) {
           const seconds = run.getUint32(pos) / scale;
           if (seconds > 0.3) return true;
           elapsed += seconds;

@@ -1,3 +1,4 @@
+import { formats, layouts, placement } from "./frame";
 import { describe, expect, it } from "vitest";
 import { animatedResult, videoRecap, videoSources } from "./recap";
 const row = {
@@ -81,4 +82,32 @@ describe("Profit video", () => {
       "PRIVATE",
     );
   });
+});
+
+describe("Video templates", () => {
+  it.each(Object.entries(formats))(
+    "keeps the result and graph inside the safe area at %s",
+    (_, [width, height]) => {
+      const unit = Math.min(width, height) / 720;
+      const w = width / unit,
+        h = height / unit;
+      expect(layouts).toHaveLength(5);
+      for (const layout of layouts) {
+        for (const pos of [-1, layout.position, 1]) {
+          const { x, y, top, scale } = placement(w, h, layout, pos);
+          expect(Math.abs(y) + 185 * scale).toBeLessThan(-top - 29);
+          const start =
+            layout.align === "left"
+              ? x
+              : x - (layout.align === "right" ? 556 : 315) * scale;
+          const end =
+            layout.align === "right"
+              ? x
+              : x + (layout.align === "left" ? 556 : 315) * scale;
+          expect(start).toBeGreaterThan(-w / 2 + 25);
+          expect(end).toBeLessThan(w / 2 - 25);
+        }
+      }
+    },
+  );
 });

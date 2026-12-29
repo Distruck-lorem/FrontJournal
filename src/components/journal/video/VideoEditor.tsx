@@ -16,7 +16,14 @@ import {
 import type { JournalAccount, JournalTrade } from "@/types/journal";
 import { formatUsd } from "../formatters";
 import { videoRecap, videoSources } from "./recap";
-import { drawFrame, formats, type Design } from "./frame";
+import {
+  drawFrame,
+  formats,
+  layouts,
+  palettes,
+  introDuration,
+  type Design,
+} from "./frame";
 import { audioLabel, createMixer } from "./audio";
 import { hasIntroGap, recordingFormat, recordVideo } from "./record";
 import "./video.css";
@@ -109,11 +116,14 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
   const [ratio, setRatio] = useState<keyof typeof formats>("9:16");
   const [duration, setDuration] = useState(8);
   const [caption, setCaption] = useState("");
-  const [accent, setAccent] = useState("#9bcbff");
+  const [layout, setLayout] = useState<Design["layout"]>(layouts[0]);
+  const [intro, setIntro] = useState(true);
+  const [startColor, setStartColor] = useState<string>(palettes[0][1]);
+  const [accent, setAccent] = useState<string>(palettes[0][2]);
   const [graph, setGraph] = useState(true);
   const [position, setPosition] = useState(0);
   const [shade, setShade] = useState(45);
-  const [background, setBackground] = useState<Design["background"]>("matrix");
+  const [background, setBackground] = useState<Design["background"]>("glow");
   const [file, setFile] = useState<MediaFile | null>(null);
   const [song, setSong] = useState<MediaFile | null>(null);
   const [songLength, setSongLength] = useState(0);
@@ -148,8 +158,30 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
   const ext = mime?.includes("mp4") ? "mp4" : "webm";
   const design = useMemo(
     () =>
-      recap && { recap, caption, accent, graph, position, shade, background },
-    [recap, caption, accent, graph, position, shade, background],
+      recap && {
+        recap,
+        caption,
+        accent,
+        graph,
+        position,
+        shade,
+        background,
+        layout,
+        intro,
+        startColor,
+      },
+    [
+      recap,
+      caption,
+      accent,
+      graph,
+      position,
+      shade,
+      background,
+      layout,
+      intro,
+      startColor,
+    ],
   );
   const [width, height] = formats[ratio];
 
@@ -224,6 +256,12 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     setClock(time);
     positionMedia(clip.current, start + time);
     positionMedia(music.current, musicStart + time);
+  }
+
+  function replay() {
+    if (withAudio) prepareAudio();
+    seek(0);
+    setPlaying(true);
   }
 
   const paintPreview = useEffectEvent(() => {
@@ -553,11 +591,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                 <button
                   disabled={recording || !ready}
                   aria-label="Ulangi pratinjau"
-                  onClick={() => {
-                    if (withAudio) prepareAudio();
-                    seek(0);
-                    setPlaying(true);
-                  }}
+                  onClick={replay}
                 >
                   <RotateCcw />
                 </button>
@@ -664,10 +698,137 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                     Trade tertutup sesuai pilihan akun dan filter jurnal.
                     Tanggal mengikuti waktu entry New York.
                   </p>
+                  <h3>Template</h3>
+                  <div
+                    role="group"
+                    aria-label="Template video"
+                    className="fv-layouts"
+                  >
+                    {layouts.map((option) => (
+                      <button
+                        type="button"
+                        key={option.id}
+                        aria-pressed={layout.id === option.id}
+                        onClick={() => {
+                          setLayout(option);
+                          setPosition(option.position);
+                          seek(playing ? (intro ? introDuration : 0) : 3.2);
+                        }}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="fv-sample"
+                          data-design={option.id}
+                        >
+                          <span
+                            style={{
+                              background:
+                                "linear-gradient(105deg," +
+                                startColor +
+                                "," +
+                                accent +
+                                ")",
+                            }}
+                          />
+                        </span>
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                  <label>
+                    Posisi P&L
+                    <input
+                      type="range"
+                      min={-1}
+                      max={1}
+                      step={0.01}
+                      value={position}
+                      onChange={(e) => setPosition(+e.target.value)}
+                    />
+                  </label>
+                  <div className="fv-intro">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={intro}
+                        onChange={(e) => {
+                          setIntro(e.target.checked);
+                          replay();
+                        }}
+                      />
+                      Intro Matrix · 0,9 dtk
+                    </label>
+                    <button
+                      type="button"
+                      onClick={replay}
+                      aria-label="Putar dari awal"
+                    >
+                      <RotateCcw size={13} />
+                      Putar
+                    </button>
+                  </div>
+                  <h3>Gradasi warna</h3>
+                  <div
+                    className="fv-palette"
+                    role="group"
+                    aria-label="Gradasi warna"
+                  >
+                    {palettes.map(([name, a, b]) => (
+                      <button
+                        key={name}
+                        type="button"
+                        title={name}
+                        aria-label={"Gradasi " + name}
+                        aria-pressed={startColor === a && accent === b}
+                        onClick={() => {
+                          setStartColor(a);
+                          setAccent(b);
+                        }}
+                      >
+                        <span
+                          style={{
+                            background:
+                              "linear-gradient(110deg," + a + "," + b + ")",
+                          }}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                  <div className="fv-colors">
+                    <label>
+                      Awal
+                      <input
+                        type="color"
+                        aria-label="Warna awal"
+                        value={startColor}
+                        onChange={(e) => setStartColor(e.target.value)}
+                      />
+                    </label>
+                    <span
+                      style={{
+                        background:
+                          "linear-gradient(90deg," +
+                          startColor +
+                          "," +
+                          accent +
+                          ")",
+                      }}
+                    />
+                    <label>
+                      Akhir
+                      <input
+                        type="color"
+                        aria-label="Warna akhir"
+                        value={accent}
+                        onChange={(e) => setAccent(e.target.value)}
+                      />
+                    </label>
+                  </div>
                   <h3>Latar video</h3>
                   <div className="fv-row">
                     <button
                       aria-pressed={background === "matrix"}
+                      title="Gunakan Matrix sepanjang video"
                       onClick={() => {
                         setBackground("matrix");
                         setError("");
@@ -876,24 +1037,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                       value={caption}
                       onChange={(e) => setCaption(e.target.value)}
                     />
-                    <input
-                      type="color"
-                      aria-label="Warna aksen"
-                      value={accent}
-                      onChange={(e) => setAccent(e.target.value)}
-                    />
                   </div>
-                  <label>
-                    Posisi P&L
-                    <input
-                      type="range"
-                      min={-1}
-                      max={1}
-                      step={0.05}
-                      value={position}
-                      onChange={(e) => setPosition(+e.target.value)}
-                    />
-                  </label>
                   {recap.curve.length > 2 && (
                     <label>
                       <input
