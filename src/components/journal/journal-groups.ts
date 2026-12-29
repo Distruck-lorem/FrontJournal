@@ -26,25 +26,35 @@ export function journalGroups<T extends Row>(rows: T[], all: T[] = rows) {
     groups.get(key)!.push(row);
   }
   return [...groups].map(([key, entries]) => {
-    entries.sort((a, b) => submission(a).order - submission(b).order);
-    const closed = entries.filter((t) => t.status !== "OPEN");
-    const count = totals.get(key) ?? entries.length;
-    return {
-      key,
-      entries,
-      numbers: entries.map((t, i) => submission(t).order || i + 1),
-      isOpen: closed.length === 0,
-      count,
-      first: entries[0],
-      net: closed.reduce((sum, t) => sum + Math.round(100 * t.netPnl), 0) / 100,
-      wins: closed.filter((t) => t.status === "WIN").length,
-      losses: closed.filter((t) => t.status === "LOSS").length,
-      label:
-        entries.length === count
-          ? entries.length + " entry"
-          : entries.length + " dari " + count + " entry",
-    };
+    return { key, ...summarizeEntries(entries, totals.get(key)) };
   });
+}
+
+// Both the journal and a takeaway can show a subset of a Multi Trade.
+export function summarizeEntries<T extends Row>(
+  rows: T[],
+  count = rows.length,
+) {
+  const entries = [...rows].sort(
+    (a, b) => submission(a).order - submission(b).order,
+  );
+  const closed = entries.filter((t) => t.status !== "OPEN");
+  return {
+    entries,
+    numbers: entries.map((t, i) => submission(t).order || i + 1),
+    isOpen: closed.length === 0,
+    count,
+    first: entries[0],
+    net: closed.reduce((sum, t) => sum + Math.round(100 * t.netPnl), 0) / 100,
+    open: entries.length - closed.length,
+    breakevens: closed.filter((t) => t.status === "BREAKEVEN").length,
+    wins: closed.filter((t) => t.status === "WIN").length,
+    losses: closed.filter((t) => t.status === "LOSS").length,
+    label:
+      entries.length === count
+        ? entries.length + " entry"
+        : entries.length + " dari " + count + " entry",
+  };
 }
 export type JournalGroup = ReturnType<
   typeof journalGroups<JournalTrade>

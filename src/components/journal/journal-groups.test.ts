@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { journalGroups } from "./journal-groups";
+import { groupTakeaways } from "@/lib/takeaways";
+import type { JournalTrade } from "@/types/journal";
+import { journalGroups, summarizeEntries } from "./journal-groups";
 const a = {
   id: "a",
   accountId: "one",
@@ -44,6 +46,38 @@ describe("Journal presentation", () => {
       label: "1 dari 2 entry",
       net: 120.35,
       numbers: [2],
+    });
+  });
+  it("summarizes all marked entries once in a takeaway, even with identical times and losses", () => {
+    const rows = [-171, 123, -171, -456].map(
+      (netPnl, i) =>
+        ({
+          ...a,
+          id: String(i),
+          externalHash: "multi:batch:0" + (i + 1),
+          entryTime: "2026-12-29T15:20:00Z",
+          importantTakeaway: true,
+          takeawayNote: "One setup",
+          status: netPnl > 0 ? "WIN" : "LOSS",
+          netPnl,
+        }) as JournalTrade,
+    );
+    const groups = groupTakeaways([...rows].reverse());
+    expect(groups).toHaveLength(1);
+    expect(summarizeEntries(groups[0])).toMatchObject({
+      entries: rows,
+      net: -675,
+      wins: 1,
+      losses: 3,
+      numbers: [1, 2, 3, 4],
+    });
+    expect(groups[0][0].id).toBe("3");
+    rows[1].importantTakeaway = false;
+    expect(summarizeEntries(groupTakeaways(rows)[0])).toMatchObject({
+      net: -798,
+      wins: 0,
+      losses: 3,
+      numbers: [1, 3, 4],
     });
   });
   it("does not count an open position as realized", () => {

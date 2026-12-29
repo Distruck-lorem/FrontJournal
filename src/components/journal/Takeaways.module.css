@@ -171,6 +171,46 @@
   text-transform: uppercase;
   font-weight: 600;
 }
+.history {
+  border-top: 1px solid var(--glass-border);
+  padding-top: 6px;
+}
+.history summary {
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 1.5vw, 16px);
+  list-style: none;
+  color: var(--ink-primary);
+  padding: 12px 8px;
+  border-radius: 10px;
+}
+.history summary::-webkit-details-marker {
+  display: none;
+}
+.history summary:hover {
+  background: var(--pill-bg-hover);
+}
+.history summary svg {
+  color: var(--ink-secondary);
+  flex-shrink: 0;
+}
+.history[open] summary > svg:last-child {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .history summary > svg:last-child {
+    transition: transform 0.18s;
+  }
+}
+.market {
+  min-width: 0;
+}
+.market b {
+  font-weight: 600;
+}
+.history .row {
+  padding-top: 0;
+}
 .row {
   border-top: 1px solid var(--glass-border);
   gap: 4px;
@@ -218,6 +258,12 @@
   letter-spacing: 0.06em;
 }
 @media (max-width: 580px) {
+  .history summary {
+    padding-inline: 0;
+  }
+  .market small {
+    font-size: 11px;
+  }
   .tools label {
     width: 100%;
   }

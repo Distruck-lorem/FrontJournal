@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   ArrowUpRight,
   Bookmark,
+  ChevronDown,
   ImageIcon,
   Pencil,
   Search,
@@ -13,6 +14,7 @@ import type {
 } from "@/types/journal";
 import { groupTakeaways, takeawayText } from "@/lib/takeaways";
 import { formatUsd } from "./formatters";
+import { summarizeEntries } from "./journal-groups";
 import styles from "./Takeaways.module.css";
 
 const day = new Intl.DateTimeFormat("id-ID", {
@@ -83,7 +85,7 @@ export function TakeawaysTab({
       <div className={styles.tools}>
         <div role="status">
           {visible.length} catatan · {visible.reduce((n, g) => n + g.length, 0)}{" "}
-          trade
+          entry
         </div>
         <label>
           <Search size={16} />
@@ -130,54 +132,128 @@ export function TakeawaysTab({
                 </details>
               )}
             <h3>Riwayat trade</h3>
-            {group.map((trade) => {
-              const time = clock.format(new Date(trade.entryTime));
-              const label = trade.symbol + " " + time + " ET";
-              return (
-                <div className={styles.row} key={trade.id}>
-                  <button
-                    type="button"
-                    onClick={() => onPreview(trade)}
-                    aria-label={"Lihat trade " + label}
-                  >
-                    <time dateTime={trade.entryTime}>{time} ET</time>
-                    <span>
-                      <b>
-                        {trade.symbol} · {trade.direction}
-                      </b>
-                      <small>
-                        {setups.get(trade.playbookId ?? "") ||
-                          trade.nySession.replaceAll("_", " ")}{" "}
-                        · {trade.contracts} kontrak
-                      </small>
-                    </span>
-                    {!!trade.screenshots.length && (
-                      <ImageIcon size={15} aria-label="Ada screenshot" />
-                    )}
-                    <span className={styles.pnl}>
-                      <b className="fj-net-amount">
-                        {trade.status === "OPEN"
-                          ? "—"
-                          : formatUsd(trade.netPnl, true)}
-                      </b>
-                      <small>{trade.status}</small>
-                    </span>
-                    <ArrowUpRight size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={"Edit takeaway " + label}
-                    title="Edit takeaway dan trade"
-                    onClick={() => onEdit(trade)}
-                  >
-                    <Pencil size={15} />
-                  </button>
-                </div>
-              );
-            })}
+            <TradeHistory
+              group={group}
+              setups={setups}
+              onPreview={onPreview}
+              onEdit={onEdit}
+            />
           </article>
         );
       })}
     </section>
+  );
+}
+
+function TradeHistory({
+  group,
+  setups,
+  onPreview,
+  onEdit,
+}: {
+  group: JournalTrade[];
+  setups: Map<string, string>;
+  onPreview: (trade: JournalTrade) => void;
+  onEdit: (trade: JournalTrade) => void;
+}) {
+  const history = summarizeEntries(group);
+  const {
+    entries,
+    numbers,
+    first,
+    net,
+    wins,
+    losses,
+    breakevens,
+    open,
+    isOpen,
+  } = history;
+  const multi = entries.length > 1;
+  const rows = entries.map((trade, index) => {
+    const time = clock.format(new Date(trade.entryTime));
+    const number = multi
+      ? "#" + String(numbers[index]).padStart(2, "0") + " "
+      : "";
+    const label = number + trade.symbol + " " + time + " ET";
+    return (
+      <div className={styles.row} key={trade.id}>
+        <button
+          type="button"
+          onClick={() => onPreview(trade)}
+          aria-label={"Lihat trade " + label}
+        >
+          <time dateTime={trade.entryTime}>
+            {number}
+            {time} ET
+          </time>
+          <span>
+            <b>
+              {trade.symbol} · {trade.direction}
+            </b>
+            <small>
+              {setups.get(trade.playbookId ?? "") ||
+                trade.nySession.replaceAll("_", " ")}{" "}
+              · {trade.contracts} kontrak
+            </small>
+          </span>
+          {!!trade.screenshots.length && (
+            <ImageIcon size={15} aria-label="Ada screenshot" />
+          )}
+          <span className={styles.pnl}>
+            <b className="fj-net-amount">
+              {trade.status === "OPEN" ? "—" : formatUsd(trade.netPnl, true)}
+            </b>
+            <small>{trade.status}</small>
+          </span>
+          <ArrowUpRight size={16} />
+        </button>
+        <button
+          type="button"
+          aria-label={"Edit takeaway " + label}
+          title="Edit takeaway dan trade"
+          onClick={() => onEdit(trade)}
+        >
+          <Pencil size={15} />
+        </button>
+      </div>
+    );
+  });
+  if (!multi) return rows;
+  const sameMarket = entries.every(
+    (t) => t.symbol === first.symbol && t.direction === first.direction,
+  );
+  const start = clock.format(new Date(group[group.length - 1].entryTime));
+  const end = clock.format(new Date(group[0].entryTime));
+  const range = start === end ? start : start + "–" + end;
+
+  return (
+    <details className={styles.history}>
+      <summary>
+        <span className={styles.market}>
+          <b>
+            {sameMarket
+              ? first.symbol + " · " + first.direction
+              : "Multi Trade"}
+          </b>
+          <small>
+            {range} ET · {entries.length} entry
+          </small>
+        </span>
+        {entries.some((t) => t.screenshots.length > 0) && (
+          <ImageIcon size={15} aria-label="Ada screenshot" />
+        )}
+        <span className={styles.pnl}>
+          <b className="fj-net-amount">
+            {isOpen ? "OPEN" : formatUsd(net, true)}
+          </b>
+          <small>
+            {wins}W / {losses}L{breakevens ? " / " + breakevens + " BE" : ""}
+            {open ? " / " + open + " open" : ""}
+          </small>
+        </span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </summary>
+      {rows}
+    </details>
   );
 }
