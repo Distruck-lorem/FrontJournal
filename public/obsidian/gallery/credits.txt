@@ -1,6 +1,6 @@
 FrontJournal · Galeri target
 Foto dari Wikimedia Commons digunakan sesuai lisensi masing-masing.
-Versi WebP dan pratinjau disesuaikan ukurannya. Beranda menampilkan efek monokrom, transparansi, partikel, dan refleksi. Adaptasi foto tetap menggunakan lisensi yang tercantum untuk foto tersebut.
+Latar foto dihapus menggunakan ImageGen. Sebagian detail objek direkonstruksi oleh AI. Versi WebP dan pratinjau disesuaikan ukurannya. Beranda menampilkan efek monokrom, transparansi, partikel, dan refleksi. Adaptasi foto tetap menggunakan lisensi yang tercantum untuk foto tersebut.
 
 Porsche 911 GT3 RS (911-graphite.webp)
 FrontJournal · Ilustrasi AI

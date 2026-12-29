@@ -68,7 +68,6 @@ export function GoalGallery({
                 unoptimized
                 width={320}
                 height={190}
-                className={!p.credit || p.category === "Jam" ? "fit" : ""}
               />
               <span>{p.name}</span>
               {!upload && art === url(p.id) && (

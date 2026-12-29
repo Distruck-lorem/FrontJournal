@@ -90,16 +90,11 @@
   width: 100%;
   aspect-ratio: 1.72;
   height: auto;
-  object-fit: cover;
   filter: grayscale(1);
-  background: #060606;
-}
-.fj-obsidian .goal-grid img.fit {
   object-fit: contain;
   padding: 6px;
 }
 .fj-obsidian .goal-preview img {
-  background: #080808;
   width: 100%;
   border-radius: 14px;
   height: clamp(96px, 18dvh, 160px);

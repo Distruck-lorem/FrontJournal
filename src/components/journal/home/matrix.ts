@@ -33,10 +33,8 @@ export function mountMatrix(
   onFailure: () => void,
 ) {
   let dots = dotRenderer(fallback);
-  const hero = new Image(),
-    custom = Boolean(image) && image !== "/obsidian/gallery/911-graphite.webp",
-    scenePhoto = image.startsWith("/obsidian/gallery/") &&
-      !/\/(911-graphite|911-classic|hillside|platinum)\.webp$/.test(image);
+  const hero = new Image();
+  const custom = Boolean(image) && image !== "/obsidian/gallery/911-graphite.webp";
   let { speed, brightness, pointerOn, transmission, left, right } = initial;
   let covered = false,
     paused = initialPause,
@@ -143,7 +141,7 @@ export function mountMatrix(
       compact = w / h < 1.8;
     cw = Math.min(
       w * (w < 670 ? 0.94 : compact ? 0.86 : 0.765),
-      h * ratio * (scenePhoto ? 0.68 : custom ? 0.59 : 0.64),
+      h * ratio * (custom ? 0.59 : 0.64),
       1650,
     );
     ch = cw / ratio;
@@ -153,27 +151,9 @@ export function mountMatrix(
     else y = Math.min(h * 0.83 - ch, h * 0.54 - ch * 0.42);
     photo = bitmap(cw * dpr, ch * dpr);
     const p = photo.getContext("2d")!;
-    p.filter = scenePhoto ? "grayscale(100%) contrast(112%)" : "grayscale(100%)";
+    p.filter = "grayscale(100%)";
     p.imageSmoothingQuality = "high";
     p.drawImage(hero, ...bounds, 0, 0, photo.width, photo.height);
-    // Fade rectangular photographs into the matrix once per resize, keeping
-    // the center crisp. Transparent art keeps its natural silhouette.
-    if (scenePhoto) {
-      p.filter = "none";
-      p.globalCompositeOperation = "destination-in";
-      for (const fade of [
-        p.createLinearGradient(0, 0, photo.width, 0),
-        p.createLinearGradient(0, 0, 0, photo.height),
-      ]) {
-        fade.addColorStop(0, "transparent");
-        fade.addColorStop(0.13, "#fff");
-        fade.addColorStop(0.87, "#fff");
-        fade.addColorStop(1, "transparent");
-        p.fillStyle = fade;
-        p.fillRect(0, 0, photo.width, photo.height);
-      }
-      p.globalCompositeOperation = "source-over";
-    }
     // Cache highlights on the glass so reflections stay sharp over the moving dots.
     glints = bitmap(photo.width, photo.height);
     const gc = glints.getContext("2d")!,
