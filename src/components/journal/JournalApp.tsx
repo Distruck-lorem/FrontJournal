@@ -160,7 +160,7 @@ function Workspace({
   onIntro: () => void;
 }) {
   const router = useRouter();
-  const [startWithImport, setStartWithImport] = useState(
+  const [importMode, setImportMode] = useState(
     initialTab === "import",
   );
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
@@ -335,6 +335,11 @@ function Workspace({
     selectedAccountId,
     onAccount: setSelectedAccountId,
     accountOptions: scopes.options,
+    onEditAccount: (account: JournalAccount) => {
+      setEditingAccount(account);
+      setAccountModalOpen(true);
+    },
+    onManageAccounts: () => switchTab("import"),
   };
   const breachInfoByAccount = useMemo(() => {
     const map: Record<string, BreachEventInfo> = {};
@@ -811,7 +816,7 @@ function Workspace({
   const currentEquity = summary.equityCurve.at(-1)?.equity ?? 0;
   const headerCopy = TAB_TITLES[activeTab];
   function switchTab(tab: WorkspaceTab) {
-    if (tab === "import") setStartWithImport(false);
+    if (tab === "import") setImportMode(false);
     setActiveTab(tab);
     window.scrollTo(0, 0);
   }
@@ -827,7 +832,7 @@ function Workspace({
       {activeTab === "dashboard" ? (
         <Home
           key={data.user.id}
-          covered={tradeModalOpen || newsDrawerOpen || !!review}
+          covered={tradeModalOpen || accountModalOpen || newsDrawerOpen || !!review}
           onIntro={onIntro}
           userId={data.user.id}
           scope={scopeControl}
@@ -866,10 +871,7 @@ function Workspace({
                     aria-label="Kustomisasi Rules Akun"
                     title="Aturan akun"
                     className="liquid-pill fj-rules"
-                    onClick={() => {
-                      setEditingAccount(activeAccount);
-                      setAccountModalOpen(true);
-                    }}
+                    onClick={() => scopeControl.onEditAccount(activeAccount)}
                   >
                     <SlidersHorizontal size={16} />
                     <span>Rules</span>
@@ -1327,10 +1329,7 @@ function Workspace({
                   setEditingAccount(null);
                   setAccountModalOpen(true);
                 }}
-                onEditAccount={(acc) => {
-                  setEditingAccount(acc);
-                  setAccountModalOpen(true);
-                }}
+                onEditAccount={scopeControl.onEditAccount}
                 onPromoteAccount={(acc) => {
                   setPromoteSourceAccount(acc);
                 }}
@@ -1350,7 +1349,8 @@ function Workspace({
               <ImportAccountsTab
                 {...visibility}
                 accounts={data.accounts}
-                startWithImport={startWithImport}
+                importMode={importMode}
+                setImportMode={setImportMode}
                 trades={data.trades}
                 selectedAccountId={selectedAccountId}
                 onAccount={setSelectedAccountId}
@@ -1366,10 +1366,7 @@ function Workspace({
                   setEditingAccount(null);
                   setAccountModalOpen(true);
                 }}
-                onEditAccount={(acc) => {
-                  setEditingAccount(acc);
-                  setAccountModalOpen(true);
-                }}
+                onEditAccount={scopeControl.onEditAccount}
               />
             )}
           </main>

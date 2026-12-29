@@ -1,4 +1,4 @@
-button.ad-trigger {
+button.acct-trigger {
   display: flex;
   width: 100%;
   min-height: 36px;
@@ -10,21 +10,21 @@ button.ad-trigger {
   font-weight: 550;
   cursor: pointer;
 }
-.ad-trigger span,
+.acct-trigger span,
 .account-dir :is(strong, small, h3 span) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.ad-trigger svg,
+.acct-trigger svg,
 .account-dir svg {
   flex: none;
 }
-dialog.ad-dialog {
+dialog.acct-dialog {
   position: fixed;
   inset: auto;
-  top: clamp(10px, var(--ad-y), max(10px, 100dvh - 540px));
-  left: clamp(10px, var(--ad-x), 100vw - 452px);
+  top: clamp(10px, var(--acct-y), max(10px, 100dvh - 540px));
+  left: clamp(10px, var(--acct-x), 100vw - 452px);
   padding: 0;
   margin: 0;
   width: min(440px, 100vw - 20px);
@@ -37,10 +37,14 @@ dialog.ad-dialog {
   box-shadow: 0 20px 65px #0009;
   overscroll-behavior: contain;
 }
-.ad-dialog::backdrop {
+dialog.acct-dialog[open] {
+  display: block;
+  overflow: auto;
+}
+.acct-dialog::backdrop {
   background: #0004;
 }
-.ad-heading {
+.acct-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -48,14 +52,14 @@ dialog.ad-dialog {
   font-size: 14px;
   font-weight: 600;
 }
-.ad-heading button {
+.acct-heading button {
   display: grid;
   place-items: center;
   width: 32px;
   height: 32px;
   cursor: pointer;
 }
-.ad-heading button:hover {
+.acct-heading button:hover {
   background: #292a2c;
   border-radius: 10px;
 }
@@ -71,33 +75,30 @@ dialog.ad-dialog {
   letter-spacing: normal;
   line-height: 1.4;
 }
-.ad-dialog .account-dir {
+.acct-dialog .account-dir {
   border: 0;
   border-radius: 0;
 }
-.account-dir .ad-tools {
+.account-dir .acct-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 12px 12px 0;
 }
-.ad-dialog .ad-tools {
-  padding-top: 0;
-}
-.ad-search {
+.acct-search {
   position: relative;
   flex: 1 1 140px;
   min-width: 0;
 }
-.ad-search svg {
+.acct-search svg {
   position: absolute;
   top: 50%;
   left: 11px;
   transform: translateY(-50%);
   color: #969ba5;
 }
-.account-dir .ad-search input[type="search"] {
+.account-dir .acct-search input[type="search"] {
   width: 100%;
   min-width: 0;
   height: 38px;
@@ -109,7 +110,7 @@ dialog.ad-dialog {
   color: #efefef;
   margin: 0;
 }
-.account-dir .ad-tabs {
+.account-dir .acct-tabs {
   display: flex;
   gap: 5px;
   flex-wrap: wrap;
@@ -129,37 +130,69 @@ dialog.ad-dialog {
     background-color 0.14s ease,
     color 0.14s ease;
 }
+.acct-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px 0;
+}
+.account-dir .acct-actions button {
+  flex: 1 0 auto;
+  justify-content: center;
+  padding: 10px 8px;
+  background: #ffffff06;
+  border: 1px solid #37393e;
+  border-radius: 10px;
+  color: #e0e4ec;
+}
+.account-dir .acct-actions button:first-child {
+  background: linear-gradient(115deg, #242e3b, #1a222c);
+  border-color: #40526a;
+  color: #c8e1ff;
+}
+.account-dir button.acct-edit {
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: #adb8c6;
+}
+.account-dir .acct-actions button:hover,
+.account-dir button.acct-edit:hover {
+  background: #303b49;
+  color: white;
+}
 .account-dir button:focus-visible {
   outline: 2px solid #a6cdff;
   outline-offset: -3px;
 }
-.account-dir .ad-tabs button {
+.account-dir .acct-tabs button {
   border: 1px solid #36383c;
   border-radius: 8px;
   padding: 6px 8px;
   color: #c8cbd2;
 }
-.account-dir .ad-tabs span {
+.account-dir .acct-tabs span {
   font-variant-numeric: tabular-nums;
   color: #969ba6;
   font-size: 11px;
 }
-.account-dir .ad-tabs button[aria-pressed="true"] {
+.account-dir .acct-tabs button[aria-pressed="true"] {
   background: linear-gradient(125deg, #282f3b, #1c2734);
   color: #fff;
   border-color: #637b9c;
 }
-.ad-tabs [aria-pressed="true"] span {
+.acct-tabs [aria-pressed="true"] span {
   color: #aed2ff;
 }
-.account-dir .ad-scroll {
+.account-dir .acct-scroll {
   max-height: min(310px, 40dvh);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: #484b52 transparent;
 }
-.am-grid .ad-scroll {
+.am-grid .acct-scroll {
   max-height: min(65dvh, 740px);
 }
 .account-dir section + section {
@@ -179,28 +212,28 @@ dialog.ad-dialog {
 .account-dir h3 small {
   margin-left: auto;
 }
-.account-dir .ad-line {
+.account-dir .acct-line {
   display: flex;
   align-items: center;
   padding: 0 10px 0 14px;
   gap: 4px;
 }
-.account-dir .ad-line[data-selected="true"] {
+.account-dir .acct-line[data-selected="true"] {
   background: linear-gradient(105deg, #26313f, #21252c);
   box-shadow: inset 2px 0 #a9d1ff;
 }
-.account-dir .ad-line[data-hidden="true"] .ad-pick {
+.account-dir .acct-line[data-hidden="true"] .acct-pick {
   opacity: 0.57;
   cursor: default;
 }
-.account-dir button.ad-pick {
+.account-dir button.acct-pick {
   flex: 1;
   min-width: 0;
   text-align: left;
   padding: 10px 6px;
   gap: 10px;
 }
-.ad-name {
+.acct-name {
   min-width: 0;
   flex: 1;
 }
@@ -215,10 +248,10 @@ dialog.ad-dialog {
   font-size: 11px;
   line-height: 1.5;
 }
-.ad-name small {
+.acct-name small {
   margin-top: 2px;
 }
-.ad-chip {
+.acct-chip {
   padding: 3px 7px;
   border-radius: 6px;
   border: 1px solid #ffffff14;
@@ -227,20 +260,20 @@ dialog.ad-dialog {
   font-size: 11px;
   font-weight: 500;
 }
-.ad-chip[data-breached="true"] {
+.acct-chip[data-breached="true"] {
   background: #f9596514;
   border-color: #ff77811a;
   color: #ff939d;
 }
-.account-dir button.ad-hide {
+.account-dir button.acct-hide {
   padding: 9px 6px;
   color: #bcd9ff;
   border-radius: 8px;
   min-height: 38px;
 }
-.account-dir button.ad-reveal,
-.account-dir .ad-scopes summary,
-.account-dir .ad-scopes button {
+.account-dir button.acct-reveal,
+.account-dir .acct-scopes summary,
+.account-dir .acct-scopes button {
   width: 100%;
   padding: 12px 15px;
   justify-content: space-between;
@@ -248,87 +281,87 @@ dialog.ad-dialog {
   color: #c2c7d0;
   border-top: 1px solid #303236;
 }
-.account-dir button.ad-reveal {
+.account-dir button.acct-reveal {
   justify-content: flex-start;
   gap: 9px;
 }
-.account-dir .ad-scopes summary {
+.account-dir .acct-scopes summary {
   display: flex;
   align-items: center;
   cursor: pointer;
 }
-.ad-scopes[open] summary svg {
+.acct-scopes[open] summary svg {
   transform: rotate(180deg);
 }
-.account-dir .ad-scopes button[aria-pressed="true"] {
+.account-dir .acct-scopes button[aria-pressed="true"] {
   color: #bfdcff;
 }
-.account-dir .ad-empty,
+.account-dir .acct-empty,
 .account-dir p {
   padding: 15px;
   color: #b4b7bf;
   font-size: 12px;
 }
-.account-dir .ad-empty button {
+.account-dir .acct-empty button {
   margin-left: 8px;
   color: #c0ddff;
 }
 .account-dir
-  :is(.ad-tabs button, .ad-hide, .ad-reveal, .ad-scopes button, summary):hover,
-.account-dir .ad-line:not([data-selected="true"]):hover {
+  :is(.acct-tabs button, .acct-hide, .acct-reveal, .acct-scopes button, summary):hover,
+.account-dir .acct-line:not([data-selected="true"]):hover {
   background: #ffffff0b;
 }
 .fj-obsidian dialog .account-dir {
   margin-top: 16px;
 }
-.fj-obsidian .ad-periods {
+.fj-obsidian .acct-periods {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 5px;
 }
-.fj-obsidian .ad-periods button {
+.fj-obsidian .acct-periods button {
   padding: 10px 3px;
   justify-content: center;
   font-size: 12px;
 }
-.fj-obsidian .ad-periods [aria-pressed="true"] {
+.fj-obsidian .acct-periods [aria-pressed="true"] {
   background: #273444;
   color: #cde3ff;
 }
 @media (max-width: 919px) {
-  .am-grid .ad-scroll {
+  .am-grid .acct-scroll {
     max-height: 36dvh;
   }
 }
 @media (max-width: 540px) {
-  dialog.ad-dialog {
+  dialog.acct-dialog {
     inset: auto 10px 10px;
     max-height: 85dvh;
   }
-  .account-dir .ad-tabs {
+  .account-dir .acct-tabs {
     gap: 4px;
     padding: 10px 8px;
   }
-  .account-dir .ad-tabs button {
+  .account-dir .acct-tabs button {
     padding: 6px 5px;
     gap: 4px;
     font-size: 11px;
   }
-  .account-dir .ad-line {
+  .account-dir .acct-line {
     padding: 0 5px;
   }
-  .account-dir button.ad-pick {
+  .account-dir button.acct-pick {
     gap: 5px;
   }
-  .fj-obsidian .ad-periods {
+  .fj-obsidian .acct-periods {
     grid-template-columns: repeat(2, 1fr);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  dialog.ad-dialog[open] {
-    animation: ad-open 0.16s ease-out;
+  dialog.acct-dialog[open] {
+    animation: acct-open 0.16s ease-out;
   }
-  @keyframes ad-open {
+  @keyframes acct-open {
     from {
       opacity: 0;
       transform: translateY(4px);

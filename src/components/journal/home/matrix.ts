@@ -1,4 +1,5 @@
 import { dotRenderer } from "./dot-renderer";
+import { heroLayout } from "./hero-layout";
 import { matrixPointer } from "./matrix-pointer";
 
 // Each scene owns one animation loop. All coordinates are CSS pixels.
@@ -137,18 +138,9 @@ export function mountMatrix(
       dots.accelerated ? 235 : 174,
       Math.ceil(w / (w < 670 ? 4.2 : 6.6)),
     );
-    const ratio = bounds[2] / bounds[3],
-      compact = w / h < 1.8;
-    cw = Math.min(
-      w * (w < 670 ? 0.94 : compact ? 0.86 : 0.765),
-      h * ratio * (custom ? 0.59 : 0.64),
-      1650,
-    );
-    ch = cw / ratio;
-    x = (w - cw) / 2;
-    y = h * 0.54 - ch * 0.48;
-    if (!compact) y = h * 0.852 - ch;
-    else y = Math.min(h * 0.83 - ch, h * 0.54 - ch * 0.42);
+    const layout = heroLayout(w, h, bounds[2] / bounds[3]);
+    const { compact } = layout;
+    ({ cw, ch, x, y } = layout);
     photo = bitmap(cw * dpr, ch * dpr);
     const p = photo.getContext("2d")!;
     p.filter = "grayscale(100%)";
@@ -224,9 +216,15 @@ export function mountMatrix(
     ).toUpperCase();
     a.font = "810 140px FJWide, sans-serif";
     const metrics = a.measureText(title);
-    const th = Math.min(h * 0.223, w * 0.159, (w * 118) / metrics.width),
+    const titleBottom = y + ch * 0.105;
+    const th = Math.min(
+        titleBottom - h * 0.035,
+        h * 0.223,
+        w * 0.159,
+        (w * 118) / metrics.width,
+      ),
       tw = Math.min(w * (compact ? 0.89 : 0.69), th * 8.45, 1560);
-    const ty = Math.max(h * 0.075, y - th + ch * 0.105);
+    const ty = titleBottom - th;
     a.save();
     a.translate((w - tw) / 2, ty + th);
     a.transform(

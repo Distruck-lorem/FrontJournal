@@ -24,10 +24,10 @@ MNQZ6,3,21480.00,21465.00,2026-12-09T15:30:00Z,2026-12-09T15:10:00Z,3.72
 NQZ6,1,21510.50,21528.50,2026-12-10T14:42:00Z,2026-12-10T14:58:00Z,4.20`;
 
 export function ImportAccountsTab(
-  props: ManagerProps & { startWithImport: boolean },
+  props: ManagerProps & { importMode: boolean; setImportMode: (value: boolean) => void },
 ) {
   const { accounts, selectedAccountId, onRefresh } = props;
-  const [importMode, setImportMode] = useState(props.startWithImport);
+  const { importMode, setImportMode } = props;
   const activeAccounts = useMemo(
     () => accounts.filter((a) => !isRetiredLifecycle(a.lifecycleStatus)),
     [accounts],

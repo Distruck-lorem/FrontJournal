@@ -7,6 +7,8 @@ import {
   EyeOff,
   Plus,
   Search,
+  Settings2,
+  Wallet,
   X,
 } from "lucide-react";
 import {
@@ -26,6 +28,8 @@ type ListProps = AccountVisibility & {
   onAccount: (id: string) => void;
   accountOptions?: ScopeControl["accountOptions"];
   summary?: (account: JournalAccount) => ReactNode;
+  onEditAccount?: ScopeControl["onEditAccount"];
+  onManageAccounts?: ScopeControl["onManageAccounts"];
   onCreateAccount?: () => void;
 };
 
@@ -39,6 +43,8 @@ export function AccountDirectory({
   accountOptions,
   summary,
   onCreateAccount,
+  onEditAccount,
+  onManageAccounts,
 }: ListProps) {
   const [filter, setFilter] = useState<Category>("All");
   const [query, search] = useState("");
@@ -54,6 +60,9 @@ export function AccountDirectory({
   const aggregates = accountOptions?.filter(
     (o) => !accounts.some((a) => a.id === o.value),
   );
+  const current = accounts.find(
+    (a) => a.id === selectedAccountId && !hiddenIds.has(a.id),
+  );
   const selectedGroup = aggregates?.find((o) => o.value === selectedAccountId);
   function reset() {
     search("");
@@ -61,9 +70,25 @@ export function AccountDirectory({
   }
   return (
     <div className="account-dir">
+      {onManageAccounts && (
+        <div className="acct-actions">
+          {current && onEditAccount && (
+            <button
+              type="button"
+              title={current.name}
+              onClick={() => onEditAccount(current)}
+            >
+              <Settings2 size={15} /> Pengaturan akun
+            </button>
+          )}
+          <button type="button" onClick={onManageAccounts}>
+            <Wallet size={15} /> Kelola akun
+          </button>
+        </div>
+      )}
       {(onCreateAccount || accounts.length > 7) && (
-        <div className="ad-tools">
-          <div className="ad-search">
+        <div className="acct-tools">
+          <div className="acct-search">
             <Search size={15} />
             <input
               aria-label="Cari akun"
@@ -87,7 +112,7 @@ export function AccountDirectory({
           )}
         </div>
       )}
-      <div className="ad-tabs" role="group" aria-label="Jenis akun">
+      <div className="acct-tabs" role="group" aria-label="Jenis akun">
         {tabs.map(({ key, count }) => (
           <button
             key={key}
@@ -99,7 +124,7 @@ export function AccountDirectory({
           </button>
         ))}
       </div>
-      <div className="ad-scroll" key={filter + query}>
+      <div className="acct-scroll" key={filter + query}>
         {firms.map(([firm, list]) => (
           <section key={firm} aria-label={firm}>
             <h3>
@@ -119,20 +144,20 @@ export function AccountDirectory({
                   : kind;
               return (
                 <div
-                  className="ad-line"
+                  className="acct-line"
                   key={a.id}
                   data-selected={selected}
                   data-hidden={hidden}
                 >
                   <button
                     type="button"
-                    className="ad-pick"
+                    className="acct-pick"
                     aria-pressed={selected}
                     disabled={hidden}
                     onClick={() => onAccount(a.id)}
                     title={a.name}
                   >
-                    <span className="ad-name">
+                    <span className="acct-name">
                       <strong>{a.name}</strong>
                       <small>
                         {a.defaultSymbol}
@@ -141,17 +166,28 @@ export function AccountDirectory({
                       </small>
                     </span>
                     <span
-                      className="ad-chip"
+                      className="acct-chip"
                       data-breached={kind === "Breached"}
                     >
                       {badge}
                     </span>
                     {selected && <Check size={15} />}
                   </button>
+                  {onEditAccount && !hidden && !selected && (
+                    <button
+                      type="button"
+                      className="acct-edit"
+                      title={"Pengaturan akun " + a.name}
+                      aria-label={"Pengaturan akun " + a.name}
+                      onClick={() => onEditAccount(a)}
+                    >
+                      <Settings2 size={15} />
+                    </button>
+                  )}
                   {isRetiredLifecycle(a.lifecycleStatus) && (
                     <button
                       type="button"
-                      className="ad-hide"
+                      className="acct-hide"
                       aria-label={(hidden ? "Unhide " : "Hide ") + a.name}
                       title={
                         hidden
@@ -174,7 +210,7 @@ export function AccountDirectory({
           </section>
         ))}
         {!firms.length && (
-          <div className="ad-empty">
+          <div className="acct-empty">
             {!accounts.length
               ? "Belum ada akun."
               : !showing && accounts.length === hiddenIds.size
@@ -191,7 +227,7 @@ export function AccountDirectory({
       {hiddenIds.size > 0 && (
         <button
           type="button"
-          className="ad-reveal"
+          className="acct-reveal"
           aria-pressed={showing}
           onClick={() => {
             reset();
@@ -209,7 +245,7 @@ export function AccountDirectory({
         </p>
       )}
       {!!aggregates?.length && (
-        <details className="ad-scopes">
+        <details className="acct-scopes">
           <summary>
             {selectedGroup?.label ?? "Ringkasan gabungan"}
             <ChevronDown size={14} />
@@ -251,7 +287,7 @@ export function AccountPicker({
       <div className={className}>
         <button
           type="button"
-          className="ad-trigger liquid-pill"
+          className="acct-trigger liquid-pill"
           aria-label={label}
           title={selected?.label || label}
           aria-haspopup="dialog"
@@ -259,8 +295,8 @@ export function AccountPicker({
           onClick={(e) => {
             const el = dialog.current!;
             const box = e.currentTarget.getBoundingClientRect();
-            el.style.setProperty("--ad-x", box.left + "px");
-            el.style.setProperty("--ad-y", box.bottom + 7 + "px");
+            el.style.setProperty("--acct-x", box.left + "px");
+            el.style.setProperty("--acct-y", box.bottom + 7 + "px");
             setOpened(true);
             el.showModal();
           }}
@@ -272,14 +308,14 @@ export function AccountPicker({
       <dialog
         ref={dialog}
         aria-label={label}
-        className="ad-dialog"
+        className="acct-dialog"
         onClose={() => setOpened(false)}
         onClick={(e) => {
           if (e.target === e.currentTarget) dialog.current?.close();
         }}
       >
-        <div className="ad-body">
-          <div className="ad-heading">
+        <div className="acct-body">
+          <div className="acct-heading">
             Akun trading
             <button
               type="button"
@@ -292,6 +328,14 @@ export function AccountPicker({
           {opened && (
             <AccountDirectory
               {...scope}
+              onEditAccount={(account) => {
+                dialog.current?.close();
+                scope.onEditAccount(account);
+              }}
+              onManageAccounts={() => {
+                dialog.current?.close();
+                scope.onManageAccounts();
+              }}
               onAccount={(id) => {
                 scope.onAccount(id);
                 dialog.current?.close();

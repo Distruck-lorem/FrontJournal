@@ -16,6 +16,8 @@ export type ScopeControl = AccountVisibility & {
   accountOptions: Option[];
   selectedAccountId: string;
   onAccount: (id: string) => void;
+  onEditAccount: (account: JournalAccount) => void;
+  onManageAccounts: () => void;
 };
 
 export function accountLabel(a: Pick<Account, "name"> & Partial<Account>) {

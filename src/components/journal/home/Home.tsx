@@ -706,17 +706,17 @@ export function Home({
         )}
         {panel === "period" && (
           <>
-            <AccountDirectory {...scope} />
+            <AccountDirectory
+              {...scope}
+              onEditAccount={(account) => {
+                open(null);
+                scope.onEditAccount(account);
+              }}
+            />
             <p className="note">
               Trade evaluasi tidak dihitung di beranda. Waktu New York.
             </p>
-            <button
-              className="period-option"
-              onClick={() => navigate("import")}
-            >
-              Kelola akun <Wallet />
-            </button>
-            <div className="ad-periods">
+            <div className="acct-periods">
               {([7, 30, 90, "all"] as const).map((d) => (
                 <button
                   key={d}
