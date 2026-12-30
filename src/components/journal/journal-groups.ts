@@ -1,4 +1,5 @@
 import type { JournalTrade } from "@/types/journal";
+import { tradeBatch } from "@/lib/trade-batch";
 
 type Row = Pick<
   JournalTrade,
@@ -24,14 +25,12 @@ export function groupMarket(
 }
 
 function submission(t: Row) {
-  if (t.importGroupId)
-    return {
-      key: JSON.stringify([t.accountId, "csv", t.importGroupId]),
-      order: t.importOrder ?? 0,
-    };
-  const match = t.externalHash?.match(/^multi:([^:]+):(\d+)$/);
-  return match
-    ? { key: JSON.stringify([t.accountId, match[1]]), order: Number(match[2]) }
+  const batch = tradeBatch(t);
+  return batch
+    ? {
+        key: JSON.stringify([t.accountId, batch.kind, batch.id]),
+        order: batch.order,
+      }
     : { key: t.id, order: 0 };
 }
 

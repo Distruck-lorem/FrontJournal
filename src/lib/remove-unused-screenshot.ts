@@ -1,16 +1,25 @@
-import { eq } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { db, tradeScreenshots } from "@/db";
 import { deleteScreenshotObject } from "./storage";
 
 // Imported setups share a file, but each entry owns its own attachment row.
 export async function removeUnusedScreenshot(key: string) {
-  if (key.includes("/groups/")) {
-    const [inUse] = await db
-      .select({ id: tradeScreenshots.id })
+  await removeUnusedScreenshots([key]);
+}
+
+export async function removeUnusedScreenshots(keys: string[]) {
+  const pending = new Set(keys);
+  const shared = [...pending].filter((key) => key.includes("/groups/"));
+  if (shared.length) {
+    const inUse = await db
+      .select({ key: tradeScreenshots.storageKey })
       .from(tradeScreenshots)
-      .where(eq(tradeScreenshots.storageKey, key))
-      .limit(1);
-    if (inUse) return;
+      .where(inArray(tradeScreenshots.storageKey, shared));
+    for (const row of inUse) pending.delete(row.key);
   }
-  await deleteScreenshotObject(key);
+  const unused = [...pending];
+  for (let i = 0; i < unused.length; i += 8)
+    await Promise.allSettled(
+      unused.slice(i, i + 8).map(deleteScreenshotObject),
+    );
 }

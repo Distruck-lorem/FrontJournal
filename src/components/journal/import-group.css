@@ -74,10 +74,13 @@
   color: var(--ink-secondary);
   font-size: 12px;
 }
-.ig-modal fieldset {
-  min-width: 0;
+.ig-modal > .ig-scroll {
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.ig-modal fieldset {
+  min-width: 0;
   padding: 18px 20px;
   display: grid;
   gap: 14px;
@@ -126,6 +129,140 @@
 }
 .ig-modal [role="alert"] {
   color: var(--pnl-neg);
+}
+.ig-group-tools,
+.ig-pick-tools,
+.ig-consent {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ig-group-tools > button,
+.ig-pick-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 10px;
+  padding: 8px 11px;
+  border: 1px solid var(--jb-line);
+  font: 500 12px/1.4 var(--font-sans, sans-serif);
+  color: var(--jb-muted);
+  cursor: pointer;
+}
+.ig-group-tools > button:first-child,
+.ig-group-tools > button:hover {
+  color: var(--jb-accent);
+  background: #84baff10;
+  border-color: #84baff36;
+}
+.ig-group-tools .ig-modal,
+.ig-bulk {
+  font-family: var(--font-sans, sans-serif);
+  text-align: left;
+  font-weight: 400;
+}
+.ig-modal textarea:disabled {
+  opacity: 0.55;
+}
+.ig-thumbs [data-removed="true"] img {
+  opacity: 0.22;
+}
+.ig-thumbs [data-removed="true"] span {
+  color: #ffc1c1;
+}
+.ig-modal .ig-consent {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.ig-consent input {
+  margin-top: 3px;
+}
+.ig-pick-list [data-pick] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ig-pick-list :is(.jb-check, input) {
+  touch-action: none;
+  accent-color: #95c6fc;
+}
+.ig-pick-list label:has(input:checked) {
+  background: #8fbfff0e;
+}
+.ig-pick-tools {
+  margin: 0 16px 12px;
+  justify-content: space-between;
+}
+.ig-modal .ig-danger,
+.ig-modal .ig-danger:enabled:hover {
+  color: var(--pnl-neg);
+  border-color: #ee767647;
+  background: #e36a6a14;
+}
+.ig-warning {
+  padding: 14px 18px;
+  color: var(--pnl-neg);
+}
+.ig-modal.ig-bulk {
+  width: min(580px, 94vw);
+}
+.ig-bulk button.jb-index-row[data-pick][aria-pressed] {
+  grid-template-columns: 19px 55px minmax(0, 1fr) auto;
+}
+.ig-bulk .jb-index-row time {
+  white-space: pre-line;
+}
+.ig-bulk .jb-index-row:disabled[aria-pressed="true"] {
+  opacity: 1;
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-primary);
+}
+.ig-bulk button.jb-index-row[aria-pressed="true"] .jb-check {
+  color: var(--jb-page);
+}
+.ig-bulk .jb-index-row:disabled[aria-pressed="true"] small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ig-bulk .jb-index-row .jb-check {
+  padding: 0;
+}
+.ig-modal .ig-rows > div {
+  min-width: 0;
+}
+.ig-group-tools .ig-modal header h3 {
+  font-size: 16px;
+}
+.ig-group-tools .ig-modal header {
+  flex-wrap: wrap;
+}
+.ig-group-tools .ig-modal header > div {
+  min-width: 0;
+}
+.ig-modal.ig-bulk .ig-pick-tools {
+  gap: 6px;
+}
+.ig-modal.ig-bulk .ig-pick-tools button {
+  padding: 7px 9px;
+}
+.ig-modal > footer > span {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 490px) {
+  .ig-bulk > footer > span {
+    width: 100%;
+  }
+  .ig-bulk button.jb-index-row[data-pick][aria-pressed] {
+    grid-template-columns: 18px 45px minmax(0, 1fr) auto;
+    font-size: 12px;
+  }
+  .ig-bulk .jb-index-row time {
+    font-size: 11px;
+  }
+  .ig-bulk .jb-index-row small {
+    font-size: 10px;
+  }
 }
 .ig-rows {
   overflow: auto;

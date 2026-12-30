@@ -6,8 +6,14 @@ const imported = /^(?:imp_[0-9a-f]{16}|fills_imp_[0-9a-f]{16}_\d+)$/;
 export function canGroupImport(row: {
   externalHash?: string | null;
   importGroupId?: string | null;
+  importOrder?: number | null;
 }) {
-  return !row.importGroupId && imported.test(row.externalHash ?? "");
+  return (
+    !row.importGroupId &&
+    (imported.test(row.externalHash ?? "") ||
+      (row.importOrder === 0 &&
+        /^multi:[^:]+:\d+$/.test(row.externalHash ?? "")))
+  );
 }
 
 const trade = z
@@ -51,6 +57,20 @@ export const importGroupSchema = z
       mode: z.literal("existing"),
       ids: z.array(z.uuid()).min(2).max(MAX_MULTI_TRADES),
     }),
+    z
+      .object({
+        ...common,
+        mode: z.enum(["edit", "split"]),
+        ids: z.array(z.uuid()).min(1).max(MAX_MULTI_TRADES),
+        batch: z.object({ kind: z.enum(["csv", "manual"]), id: z.uuid() }),
+        changeNotes: z.boolean(),
+        remove: z.array(z.uuid()).max(2000),
+      })
+      .refine(
+        (g) =>
+          g.mode === "edit" ||
+          (!g.changeNotes && !g.remove.length && !g.stages.length),
+      ),
   ])
   .refine((group) => {
     const keys =

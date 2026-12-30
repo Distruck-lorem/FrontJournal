@@ -215,7 +215,8 @@
   letter-spacing: 0;
   padding: 6px;
 }
-.jb .jb-page h3 {
+.jb .jb-page > h3,
+.jb .jb-actions > h3 {
   font:
     italic 500 clamp(23px, 2.2vw, 34px) / 1.2 Georgia,
     serif;

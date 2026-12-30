@@ -20,6 +20,7 @@ import { fillZones, newFills, type FillZone } from "@/lib/account-fills";
 import { LiquidSelect } from "@/components/ui/LiquidSelect";
 import { ImportGroupDialog } from "./ImportGroupDialog";
 import { MAX_MULTI_TRADES } from "@/lib/multi-trade";
+import { useDragSelection } from "./useDragSelection";
 
 const SAMPLE_TRADOVATE_CSV = `symbol,qty,buyPrice,sellPrice,boughtTimestamp,soldTimestamp,fees
 MNQZ6,4,21420.25,21445.25,2026-12-09T14:35:00Z,2026-12-09T14:52:00Z,4.96
@@ -85,6 +86,12 @@ export function ImportAccountsTab(
   }, [parsedPreview, props.trades, targetAccountId, isFills]);
   const excludedHashes = new Set(excluded);
   const selected = available.filter((t) => !excludedHashes.has(t.externalHash));
+  const drag = useDragSelection(available, selected, (rows) => {
+    const keep = new Set(rows);
+    setExcluded(
+      available.filter((row) => !keep.has(row)).map((row) => row.externalHash),
+    );
+  });
   const duplicateCount = (parsedPreview?.trades.length ?? 0) - available.length;
   function updateCsv(text: string) {
     setCsvText(text);
@@ -405,9 +412,13 @@ export function ImportAccountsTab(
                       )}
                     </strong>
                   </div>
-                  <div className="max-h-72 overflow-auto divide-y divide-[var(--glass-border-subtle)] text-xs tabular-nums">
-                    {available.map((t) => (
+                  <div
+                    {...drag}
+                    className="ig-pick-list max-h-72 overflow-auto divide-y divide-[var(--glass-border-subtle)] text-xs tabular-nums"
+                  >
+                    {available.map((t, i) => (
                       <label
+                        data-pick={i}
                         key={t.externalHash}
                         className="flex items-center gap-3 py-2.5 cursor-pointer"
                       >
@@ -449,7 +460,7 @@ export function ImportAccountsTab(
                       ? "Pilih akun tujuan dahulu."
                       : selected.length > MAX_MULTI_TRADES
                         ? `Pilih maksimal ${MAX_MULTI_TRADES} entry untuk satu grup.`
-                        : "Pilih minimal 2 trade untuk memakai satu alasan dan screenshot."}
+                        : "Klik atau seret untuk memilih minimal 2 trade dengan satu alasan dan screenshot."}
                   </span>
                   <button
                     type="button"

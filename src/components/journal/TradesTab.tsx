@@ -1,6 +1,7 @@
 "use client";
 import { JournalBook, MultiSummary } from "./JournalBook";
-import { journalGroups } from "./journal-groups";
+import { journalGroups, type JournalGroup } from "./journal-groups";
+import { BulkTrades } from "./TradeActions";
 import { AccountPicker } from "./AccountPicker";
 import type { ScopeControl } from "@/lib/journal-scope";
 
@@ -290,7 +291,19 @@ export function TradesTab({
           Date.parse(a.group.first.entryTime),
       );
   }, [dailyChapters, groups]);
-  const actions = { onPreviewTrade, onEditTrade, onDeleteTrade };
+  const allGroups = useMemo(
+    () =>
+      new Map(journalGroups(trades).map((group) => [group.key, group.entries])),
+    [trades],
+  );
+  const actions = {
+    onPreviewTrade,
+    onEditTrade,
+    onDeleteTrade,
+    onRefresh,
+    fullGroup: (group: JournalGroup) =>
+      allGroups.get(group.key) ?? group.entries,
+  };
 
   return (
     <div className="space-y-5 pb-4">
@@ -440,6 +453,7 @@ export function TradesTab({
           >
             {formatUsd(filteredSummary.netPnl, true)}
           </span>
+          <BulkTrades rows={filtered} accounts={accounts} refresh={onRefresh} />
         </div>
       </div>
 

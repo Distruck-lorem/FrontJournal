@@ -1,4 +1,5 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, ne } from "drizzle-orm";
+import { TAKEAWAY_STAGE } from "@/lib/takeaways";
 import { db, trades, tradeScreenshots, tradingAccounts } from "@/db";
 import { requireUser } from "@/lib/auth/server";
 import {
@@ -11,7 +12,7 @@ import {
   uploadScreenshotObject,
   isObjectStorageConfigured,
 } from "@/lib/storage";
-import { removeUnusedScreenshot } from "@/lib/remove-unused-screenshot";
+import { removeUnusedScreenshots } from "@/lib/remove-unused-screenshot";
 
 class Conflict extends Error {}
 const error = (message: string, status = 400) =>
@@ -29,8 +30,7 @@ export async function POST(request: Request) {
     return error("Data grup tidak terbaca.");
   }
   const parsed = importGroupSchema.safeParse(payload);
-  if (!parsed.success)
-    return error("Periksa jumlah entry dan data CSV yang dipilih.");
+  if (!parsed.success) return error("Periksa data Multi Trade yang dipilih.");
   const group = parsed.data;
   const { accountId, notes, stages } = group;
   const files = form.getAll("screenshot");
@@ -61,6 +61,7 @@ export async function POST(request: Request) {
 
   const importGroupId = crypto.randomUUID();
   const photos: { storageKey: string; stage: string }[] = [];
+  const removed: string[] = [];
   try {
     for (const [i, file] of files.entries()) {
       const storageKey = `${user.id}/groups/${importGroupId}/${i}.${file.type.split("/")[1]}`;
@@ -106,7 +107,7 @@ export async function POST(request: Request) {
             "Ada trade yang sudah diimpor. Muat ulang Buku Jurnal dan pilih Gabungkan.",
           );
         result.push(...inserted.map((t) => t.id));
-      } else {
+      } else if (group.mode === "existing") {
         const rows = await tx
           .select()
           .from(trades)
@@ -120,9 +121,7 @@ export async function POST(request: Request) {
           .orderBy(trades.entryTime, trades.createdAt, trades.id)
           .for("update");
         if (rows.length !== group.ids.length || !rows.every(canGroupImport))
-          throw new Conflict(
-            "Pilih trade CSV yang belum digabung dari satu akun.",
-          );
+          throw new Conflict("Pilih trade yang belum digabung dari satu akun.");
         for (const [i, t] of rows.entries()) {
           await tx
             .update(trades)
@@ -134,6 +133,64 @@ export async function POST(request: Request) {
             .where(eq(trades.id, t.id));
           result.push(t.id);
         }
+      } else {
+        const { batch } = group;
+        const membership = and(
+          eq(trades.userId, user.id),
+          eq(trades.accountId, accountId),
+          batch.kind === "csv"
+            ? eq(trades.importGroupId, batch.id)
+            : and(
+                isNull(trades.importGroupId),
+                isNull(trades.importOrder),
+                like(trades.externalHash, "multi:" + batch.id + ":%"),
+              ),
+        );
+        const members = await tx
+          .select({ id: trades.id })
+          .from(trades)
+          .where(membership)
+          .orderBy(trades.id)
+          .for("update");
+        if (
+          members.length !== group.ids.length ||
+          members.some((row) => !group.ids.includes(row.id))
+        )
+          throw new Conflict(
+            "Isi grup berubah. Muat ulang jurnal sebelum melanjutkan.",
+          );
+        const target = and(membership, inArray(trades.id, group.ids));
+        if (group.mode === "split") {
+          await tx
+            .update(trades)
+            .set({ importGroupId: null, importOrder: 0 })
+            .where(target);
+        } else {
+          if (group.changeNotes)
+            await tx
+              .update(trades)
+              .set({ notes: notes || null })
+              .where(target);
+          if (group.remove.length) {
+            const deleted = await tx
+              .delete(tradeScreenshots)
+              .where(
+                and(
+                  eq(tradeScreenshots.userId, user.id),
+                  inArray(tradeScreenshots.tradeId, group.ids),
+                  ne(tradeScreenshots.stage, TAKEAWAY_STAGE),
+                  inArray(tradeScreenshots.id, group.remove),
+                ),
+              )
+              .returning({ key: tradeScreenshots.storageKey });
+            if (deleted.length !== group.remove.length)
+              throw new Conflict(
+                "Screenshot berubah. Muat ulang jurnal sebelum mengedit.",
+              );
+            removed.push(...deleted.map((row) => row.key));
+          }
+        }
+        result.push(...group.ids);
       }
       if (photos.length)
         await tx
@@ -145,11 +202,17 @@ export async function POST(request: Request) {
           );
       return result;
     });
-    return Response.json({ importGroupId, count: ids.length });
-  } catch (e) {
-    await Promise.allSettled(
-      photos.map((photo) => removeUnusedScreenshot(photo.storageKey)),
+    await removeUnusedScreenshots(removed).catch(() =>
+      console.warn("Screenshot cleanup incomplete"),
     );
+    return Response.json({
+      importGroupId: "batch" in group ? group.batch.id : importGroupId,
+      count: ids.length,
+    });
+  } catch (e) {
+    await removeUnusedScreenshots(
+      photos.map((photo) => photo.storageKey),
+    ).catch(() => console.warn("Screenshot cleanup incomplete"));
     if (e instanceof Conflict) return error(e.message, 409);
     return error("Grup gagal disimpan. Cek koneksi dan coba lagi.", 500);
   }

@@ -1,4 +1,5 @@
 import type { JournalScreenshot, JournalTrade } from "@/types/journal";
+import { tradeBatch } from "./trade-batch";
 
 export const TAKEAWAY_STAGE = "TAKEAWAY";
 
@@ -44,11 +45,14 @@ export function groupTakeaways(trades: JournalTrade[]) {
     .filter((t) => t.importantTakeaway)
     .sort((a, b) => Date.parse(b.entryTime) - Date.parse(a.entryTime));
   for (const trade of marked) {
-    const batch = trade.importGroupId
-      ? "csv:" + trade.importGroupId
-      : trade.externalHash?.match(/^multi:([^:]+):\d+$/)?.[1];
+    const batch = tradeBatch(trade);
     const key = batch
-      ? JSON.stringify([batch, trade.accountId, takeawayText(trade)])
+      ? JSON.stringify([
+          batch.kind,
+          batch.id,
+          trade.accountId,
+          takeawayText(trade),
+        ])
       : trade.id;
     const list = groups.get(key);
     if (list) list.push(trade);

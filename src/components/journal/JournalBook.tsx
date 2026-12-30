@@ -14,6 +14,9 @@ import {
 } from "lucide-react";
 import type { JournalAccount, JournalTrade, JournalTag } from "@/types/journal";
 import { ImportGroupDialog } from "./ImportGroupDialog";
+import { useDragSelection } from "./useDragSelection";
+import { tradeBatch } from "@/lib/trade-batch";
+import { GroupTools } from "./TradeActions";
 import { canGroupImport } from "@/lib/import-group";
 import { MAX_MULTI_TRADES } from "@/lib/multi-trade";
 import type { TradeNewsMatch } from "@/lib/economic-news";
@@ -22,6 +25,8 @@ import { groupMarket, type JournalGroup } from "./journal-groups";
 import "./journal-book.css";
 
 type Actions = {
+  onRefresh: () => Promise<void>;
+  fullGroup: (group: JournalGroup) => JournalTrade[];
   onPreviewTrade: (trade: JournalTrade) => void;
   onEditTrade: (trade: JournalTrade) => void;
   onDeleteTrade: (id: string) => Promise<void>;
@@ -119,6 +124,7 @@ export function MultiSummary({
         <b>{pnl(g.net)}</b>
         <ChevronRight size={15} />
       </summary>
+      <GroupTools rows={actions.fullGroup(g)} refresh={actions.onRefresh} />
       {g.entries.map((t, i) => (
         <div key={t.id}>
           <button type="button" onClick={() => actions.onPreviewTrade(t)}>
@@ -164,7 +170,14 @@ export function JournalBook(props: BookProps) {
       className="jb"
       aria-label="Buku jurnal"
       onKeyDown={(e) => {
-        if (picker || batch.length || e.altKey || e.ctrlKey || e.metaKey)
+        if (
+          (e.target as Element).closest("dialog") ||
+          picker ||
+          batch.length ||
+          e.altKey ||
+          e.ctrlKey ||
+          e.metaKey
+        )
           return;
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           e.preventDefault();
@@ -349,11 +362,18 @@ function JournalIndex({
         .toLowerCase()
         .includes(search);
     });
+  const drag = useDragSelection(
+    results.map(({ group }) => group.first),
+    picked,
+    setPicked,
+    MAX_MULTI_TRADES,
+    (row, first) => row.accountId === first.accountId,
+  );
   return (
     <dialog
       ref={dialog}
       className="ig-modal jb-index"
-      aria-label={merge ? "Pilih trade CSV" : "Daftar isi jurnal"}
+      aria-label={merge ? "Pilih trade untuk digabung" : "Daftar isi jurnal"}
       onCancel={close}
       onClick={(e) => {
         if (e.target === e.currentTarget) close();
@@ -361,10 +381,12 @@ function JournalIndex({
     >
       <header>
         <div>
-          <h3>{merge ? "Gabungkan trade CSV" : "Daftar isi jurnal"}</h3>
+          <h3>{merge ? "Gabungkan trade" : "Daftar isi jurnal"}</h3>
           <small>
             {merge
-              ? "Pilih 2–" + MAX_MULTI_TRADES + " trade dari satu akun."
+              ? "Klik atau seret 2–" +
+                MAX_MULTI_TRADES +
+                " trade dari satu akun."
               : "Waktu New York · " + results.length + " catatan"}
           </small>
         </div>
@@ -382,7 +404,7 @@ function JournalIndex({
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
-      <div className="jb-index-list">
+      <div className="jb-index-list ig-pick-list" {...(merge ? drag : {})}>
         {results.length === 0 && <p>Tidak ada catatan yang cocok.</p>}
         {results.map(({ chapter, group: g, i }, k) => {
           const t = g.first;
@@ -400,6 +422,7 @@ function JournalIndex({
               <button
                 type="button"
                 className="jb-index-row"
+                data-pick={merge ? k : undefined}
                 disabled={disabled}
                 aria-current={!merge && i === current ? "page" : undefined}
                 aria-pressed={merge ? checked : undefined}
@@ -521,6 +544,9 @@ function Spread({
           <small>{multi ? "Net P&L gabungan" : "Net P&L"}</small>
           <strong>{g.isOpen ? "OPEN" : pnl(g.net)}</strong>
         </div>
+        {tradeBatch(g.first) && (
+          <GroupTools rows={actions.fullGroup(g)} refresh={actions.onRefresh} />
+        )}
         {multi ? (
           <div className="jb-entries">
             <div>
