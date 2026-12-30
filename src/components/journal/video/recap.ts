@@ -110,8 +110,8 @@ export function videoRecap(rows: Trade[], accounts: Account[]) {
 export type Recap = NonNullable<ReturnType<typeof videoRecap>>;
 
 // Use playback time so preview, replay and export agree even at different frame rates.
-export function animatedResult(recap: Recap, seconds: number) {
-  const t = Math.max(0, Math.min(1, (seconds - 0.2) / 2));
+export function animatedResult(recap: Recap, seconds: number, duration = 2) {
+  const t = Math.max(0, Math.min(1, (seconds - 0.2) / duration));
   const progress = t * t * (3 - 2 * t);
   const cents =
     Math.round(Math.abs(recap.cents) * progress) * Math.sign(recap.cents);

@@ -78,6 +78,14 @@ describe("Profit video", () => {
       expect(animatedResult(recap, 0.1).amount).toBe("$0.00");
     },
   );
+  it("can extend the intro and count independently", () => {
+    const recap = videoRecap([row], accounts)!;
+    expect(animatedResult(recap, 10.2, 20).progress).toBeCloseTo(0.5);
+    expect(animatedResult(recap, 20.3, 20).amount).toBe(recap.amount);
+    expect(introMotion(1.5, -521, true, 3).wordY).toBeCloseTo(
+      introMotion(0.45, -521, true).wordY,
+    );
+  });
   it("excludes account identifiers, names and notes from the render data", () => {
     const secret = {
       ...row,

@@ -1,3 +1,5 @@
+import { cropVideo } from "./timeline";
+import type { VideoSample } from "mediabunny";
 import { animatedResult, type Recap } from "./recap";
 
 export const formats = {
@@ -26,6 +28,9 @@ export type Design = {
   caption: string;
   layout: (typeof layouts)[number];
   intro: boolean;
+  introSeconds: number;
+  countSeconds: number;
+  framing: { zoom: number; panX: number; panY: number };
   startColor: string;
   accent: string;
   shade: number;
@@ -99,14 +104,19 @@ function smooth(v: number) {
 
 // Keep a single logo and wordmark on screen as the stack becomes the header.
 // The two move sideways before the gap between their baselines closes.
-export function introMotion(seconds: number, top: number, enabled: boolean) {
-  const t = enabled ? seconds / introDuration : 1;
+export function introMotion(
+  seconds: number,
+  top: number,
+  enabled: boolean,
+  duration = introDuration,
+) {
+  const t = enabled ? seconds / duration : 1;
   const enter = smooth(t / 0.26);
   const travel = smooth((t - 0.24) / 0.76);
   const spread = smooth((t - 0.26) / 0.5);
   const stack = 1 - smooth((t - 0.54) / 0.46);
   const center = top * travel + 10 * (1 - enter);
-  const elapsed = seconds - (enabled ? introDuration : 0);
+  const elapsed = seconds - (enabled ? duration : 0);
   return {
     logoX: -74 * spread,
     logoY: center - 18 * stack,
@@ -129,7 +139,7 @@ function matrixIntro(
 ) {
   const { width: w, height: h } = c.canvas;
   const unit = Math.min(w, h) / 720;
-  const t = seconds / introDuration;
+  const t = seconds / design.introSeconds;
   c.save();
   c.globalAlpha = fade;
   c.fillStyle = "#030508";
@@ -150,16 +160,35 @@ function background(
   c: Context,
   design: Design,
   seconds: number,
-  video: HTMLVideoElement | null,
+  video: HTMLVideoElement | VideoSample | null,
 ) {
   const { width: w, height: h } = c.canvas;
   c.fillStyle = "#030407";
   c.fillRect(0, 0, w, h);
-  if (design.background === "video" && video && video.readyState >= 2) {
-    const scale = Math.max(w / video.videoWidth, h / video.videoHeight);
-    const vw = video.videoWidth * scale,
-      vh = video.videoHeight * scale;
-    c.drawImage(video, (w - vw) / 2, (h - vh) / 2, vw, vh);
+  if (
+    design.background === "video" &&
+    video &&
+    ("drawWithFit" in video || video.readyState >= 2)
+  ) {
+    const { zoom, panX, panY } = design.framing;
+    const [sw, sh] =
+      "drawWithFit" in video
+        ? [video.displayWidth, video.displayHeight]
+        : [video.videoWidth, video.videoHeight];
+    const crop = cropVideo(w, h, sw, sh, zoom, panX, panY);
+    if ("drawWithFit" in video) video.drawWithFit(c, { fit: "fill", crop });
+    else
+      c.drawImage(
+        video,
+        crop.left,
+        crop.top,
+        crop.width,
+        crop.height,
+        0,
+        0,
+        w,
+        h,
+      );
     c.fillStyle = "rgba(0,0,0," + design.shade / 100 + ")";
     c.fillRect(0, 0, w, h);
   } else {
@@ -202,24 +231,33 @@ export function placement(
   };
 }
 
+export function drawClipPreview(
+  canvas: HTMLCanvasElement,
+  design: Design,
+  video: HTMLVideoElement,
+) {
+  if (video.readyState >= 2)
+    background(canvas.getContext("2d")!, design, 0, video);
+}
+
 export function drawFrame(
   canvas: HTMLCanvasElement,
   design: Design,
   seconds: number,
-  video: HTMLVideoElement | null,
+  video: HTMLVideoElement | VideoSample | null,
 ) {
   const c = canvas.getContext("2d")!;
   const { width: w, height: h } = canvas;
   const { layout, recap, caption } = design;
   const unit = Math.min(w, h) / 720;
-  const time = Math.max(0, seconds - (design.intro ? introDuration : 0));
+  const time = Math.max(0, seconds - (design.intro ? design.introSeconds : 0));
   const { x, y, top, scale } = placement(
     w / unit,
     h / unit,
     layout,
     design.position,
   );
-  const motion = introMotion(seconds, top, design.intro);
+  const motion = introMotion(seconds, top, design.intro, design.introSeconds);
   if (motion.backdrop < 1) background(c, design, seconds, video);
   if (motion.backdrop > 0) matrixIntro(c, design, seconds, motion.backdrop);
   c.save();
@@ -294,7 +332,7 @@ export function drawFrame(
     c.fillRect(-210, 13, 420, 2);
   }
   line(recap.kind + "   /   NET P&L", -119, 21, 650, "#edf5ff");
-  const { amount, progress } = animatedResult(recap, time);
+  const { amount, progress } = animatedResult(recap, time, design.countSeconds);
   const max = layout.id === "card" ? 556 : right - left;
   c.font = "750 " + layout.size + "px FJGeist, Arial, sans-serif";
   const amountWidth = Math.min(max, c.measureText(amount).width);
