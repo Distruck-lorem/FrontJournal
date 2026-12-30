@@ -415,73 +415,36 @@ dialog.fj-video .fv-export {
   gap: 4px;
 }
 .fv-sample {
-  position: relative;
-  height: 52px;
+  display: block;
   width: 100%;
+  height: auto;
+  aspect-ratio: 2;
+  background: linear-gradient(135deg, #151b23, #07090d);
   border-radius: 5px;
-  background: radial-gradient(ellipse at 80% 30%, #243449, #080a0f 85%);
 }
-.fv-sample::before {
-  content: "";
-  position: absolute;
-  width: 13px;
-  height: 2px;
-  top: 5px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #ffffff88;
-  border-radius: 1px;
+.fj-video .fv-layouts button {
+  background: #101217;
+  border-color: #343943;
+  gap: 6px;
+  padding: 5px 3px 6px;
+  overflow: hidden;
 }
-.fv-sample > span {
-  position: absolute;
-  width: 72%;
-  height: 6px;
-  left: 14%;
-  top: 40%;
-  border-radius: 1px;
+.fj-video .fv-layouts button[aria-pressed="true"] {
+  background: linear-gradient(150deg, #23354b, #131921);
+  color: #e5f0ff;
+  border-color: #8ebaf0;
 }
-.fv-sample > span::after {
-  content: "";
-  position: absolute;
-  top: 9px;
-  height: 2px;
-  left: 17%;
-  width: 66%;
-  background: #ffffff99;
+.fv-data {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding-block: 2px;
 }
-.fv-sample[data-design="top"] > span {
-  top: 23%;
-  width: 62%;
-  left: 19%;
+.fv-data label,
+.fv-data input {
+  cursor: pointer;
 }
-.fv-sample[data-design="left"] > span {
-  top: 60%;
-  left: 10%;
-  width: 55%;
-}
-.fv-sample[data-design="right"] > span {
-  top: 27%;
-  left: 35%;
-  width: 55%;
-}
-.fv-sample[data-design="left"] > span::after {
-  left: 0;
-}
-.fv-sample[data-design="right"] > span::after {
-  left: 34%;
-}
-.fv-sample[data-design="card"] > span {
-  top: 59%;
-  left: 20%;
-  width: 60%;
-}
-.fv-sample[data-design="card"]::after {
-  content: "";
-  position: absolute;
-  inset: 48% 8% 9%;
-  border: 1px solid #a4c5ee80;
-  border-radius: 4px;
-}
+.fv-intro,
 .fv-intro,
 .fv-colors {
   display: flex;

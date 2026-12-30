@@ -5,6 +5,7 @@ import {
   introDuration,
   introMotion,
 } from "./frame";
+import { amountParts } from "./pnl";
 import { describe, expect, it } from "vitest";
 import { animatedResult, videoRecap, videoSources } from "./recap";
 const row = {
@@ -99,6 +100,14 @@ describe("Profit video", () => {
 });
 
 describe("Video templates", () => {
+  it.each([
+    ["+$1,234.05", ["+$", "1,234", ".05"]],
+    ["-$675.00", ["−$", "675", ".00"]],
+    ["$0.00", ["$", "0", ".00"]],
+    ["+$0.01", ["+$", "0", ".01"]],
+  ] as const)("keeps the sign, grouping and cents for %s", (value, parts) => {
+    expect(amountParts(value)).toEqual(parts);
+  });
   it.each(Object.entries(formats))(
     "keeps the result and graph inside the safe area at %s",
     (_, [width, height]) => {

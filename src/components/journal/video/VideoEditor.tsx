@@ -38,6 +38,7 @@ import {
   type MusicPiece,
 } from "./timeline";
 import { TrackEditor } from "./TrackEditor";
+import { drawPnl } from "./pnl";
 import { ClipList } from "./ClipList";
 import "./video.css";
 
@@ -93,6 +94,53 @@ function Volume({
       </label>
       <output>{volume}%</output>
     </div>
+  );
+}
+
+function TemplateSample({
+  design,
+  layout,
+}: {
+  design: Design;
+  layout: Design["layout"];
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current!;
+    const ctx = canvas.getContext("2d")!;
+    const paint = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.scale(0.5, 0.5);
+      ctx.translate(
+        layout.align === "left" ? 32 : layout.align === "right" ? 608 : 320,
+        160,
+      );
+      drawPnl(
+        ctx,
+        { ...design, background: "glow", layout, graph: false, details: false },
+        design.countSeconds + 1,
+        1,
+      );
+      ctx.restore();
+    };
+    paint();
+    let active = true;
+    void document.fonts.ready.then(() => {
+      if (active) paint();
+    });
+    return () => {
+      active = false;
+    };
+  }, [design, layout]);
+  return (
+    <canvas
+      ref={ref}
+      className="fv-sample"
+      width={320}
+      height={160}
+      aria-hidden="true"
+    />
   );
 }
 
@@ -161,7 +209,8 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
 
   const [startColor, setStartColor] = useState<string>(palettes[0][1]);
   const [accent, setAccent] = useState<string>(palettes[0][2]);
-  const [graph, setGraph] = useState(true);
+  const [graph, setGraph] = useState(false);
+  const [details, setDetails] = useState(false);
   const [position, setPosition] = useState(0);
   const [shade, setShade] = useState(45);
   const [song, setSong] = useState<MediaFile | null>(null);
@@ -214,6 +263,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
         caption,
         accent,
         graph,
+        details,
         position,
         shade,
         background,
@@ -229,6 +279,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       caption,
       accent,
       graph,
+      details,
       position,
       shade,
       background,
@@ -935,7 +986,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                     Trade tertutup sesuai pilihan akun dan filter jurnal.
                     Tanggal mengikuti waktu entry New York.
                   </p>
-                  <h3>Template</h3>
+                  <h3>Gaya angka P&L</h3>
                   <div
                     role="group"
                     aria-label="Template video"
@@ -956,25 +1007,32 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                           );
                         }}
                       >
-                        <span
-                          aria-hidden="true"
-                          className="fv-sample"
-                          data-design={option.id}
-                        >
-                          <span
-                            style={{
-                              background:
-                                "linear-gradient(105deg," +
-                                startColor +
-                                "," +
-                                accent +
-                                ")",
-                            }}
-                          />
-                        </span>
+                        {design && (
+                          <TemplateSample design={design} layout={option} />
+                        )}
                         {option.label}
                       </button>
                     ))}
+                  </div>
+                  <div className="fv-data">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={details}
+                        onChange={(e) => setDetails(e.target.checked)}
+                      />
+                      Detail trade
+                    </label>
+                    {recap.curve.length > 2 && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={graph}
+                          onChange={(e) => setGraph(e.target.checked)}
+                        />
+                        Grafik P&L
+                      </label>
+                    )}
                   </div>
                   <label>
                     Posisi P&L
@@ -1476,16 +1534,6 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                       onChange={(e) => setCaption(e.target.value)}
                     />
                   </div>
-                  {recap.curve.length > 2 && (
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={graph}
-                        onChange={(e) => setGraph(e.target.checked)}
-                      />{" "}
-                      Grafik P&L kumulatif
-                    </label>
-                  )}
                 </fieldset>
                 <div className="fv-bottom">
                   <p>

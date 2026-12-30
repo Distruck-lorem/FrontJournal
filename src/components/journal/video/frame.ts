@@ -1,6 +1,8 @@
 import { cropVideo, type Framing, type Transition } from "./timeline";
 import type { VideoSample } from "mediabunny";
-import { animatedResult, type Recap } from "./recap";
+import type { Recap } from "./recap";
+import { drawPnl, layouts } from "./pnl";
+export { layouts };
 
 export const formats = {
   "9:16": [720, 1280],
@@ -8,13 +10,6 @@ export const formats = {
   "16:9": [1280, 720],
 } as const;
 
-export const layouts = [
-  { id: "focus", label: "Fokus", align: "center", position: 0, size: 112 },
-  { id: "top", label: "Atas", align: "center", position: -1, size: 94 },
-  { id: "left", label: "Kiri", align: "left", position: 0.82, size: 86 },
-  { id: "right", label: "Kanan", align: "right", position: -0.74, size: 86 },
-  { id: "card", label: "Kartu", align: "center", position: 1, size: 90 },
-] as const;
 export const palettes = [
   ["Es", "#f1faff", "#65abff"],
   ["Aurora", "#80f6ec", "#6690ff"],
@@ -36,6 +31,7 @@ export type Design = {
   shade: number;
   position: number;
   graph: boolean;
+  details: boolean;
   background: "matrix" | "glow" | "video";
 };
 type Context = CanvasRenderingContext2D;
@@ -266,7 +262,7 @@ export function drawFrame(
 ) {
   const c = canvas.getContext("2d")!;
   const { width: w, height: h } = canvas;
-  const { layout, recap, caption } = design;
+  const { layout, caption } = design;
   const unit = Math.min(w, h) / 720;
   const time = Math.max(0, seconds - (design.intro ? design.introSeconds : 0));
   const { x, y, top, scale } = placement(
@@ -321,81 +317,6 @@ export function drawFrame(
   c.translate(x, y + 22 * (1 - motion.reveal));
   const zoom = scale * (0.98 + 0.02 * motion.reveal);
   c.scale(zoom, zoom);
-  c.textAlign = layout.align;
-  const left =
-    layout.align === "right" ? -556 : layout.align === "left" ? 0 : -310;
-  const right =
-    layout.align === "left" ? 556 : layout.align === "right" ? 0 : 310;
-  const paint = gradient(c, design, left, right);
-  const hasCurve = design.graph && recap.curve.length > 2;
-  if (layout.id === "card") {
-    c.save();
-    c.fillStyle = "#080b12de";
-    c.beginPath();
-    c.roundRect(-315, -174, 630, hasCurve ? 358 : 296, 28);
-    c.fill();
-    c.shadowBlur = 0;
-    c.strokeStyle = paint;
-    c.globalAlpha *= 0.58;
-    c.lineWidth = 1.6;
-    c.stroke();
-    c.restore();
-  }
-  if (layout.id === "left" || layout.id === "right") {
-    c.fillStyle = paint;
-    c.fillRect(layout.id === "left" ? -21 : 16, -127, 5, 206);
-  }
-  if (layout.id === "top") {
-    c.fillStyle = paint;
-    c.fillRect(-210, 13, 420, 2);
-  }
-  line(recap.kind + "   /   NET P&L", -119, 21, 650, "#edf5ff");
-  const { amount, progress } = animatedResult(recap, time, design.countSeconds);
-  const max = layout.id === "card" ? 556 : right - left;
-  c.font = "750 " + layout.size + "px FJGeist, Arial, sans-serif";
-  const amountWidth = Math.min(max, c.measureText(amount).width);
-  const amountX =
-    layout.align === "left"
-      ? 0
-      : layout.align === "right"
-        ? -amountWidth
-        : -amountWidth / 2;
-  const ink = gradient(c, design, amountX, amountX + amountWidth);
-  line(amount, -48, layout.size, 750, ink, max);
-  c.globalAlpha = motion.detail;
-  c.translate(0, 9 * (1 - motion.detail));
-  line(recap.detail, 47, 23, 600, "#fff", max);
-  line(recap.period, 84, 20, 450, "#e3e8f2", max);
-  if (hasCurve) {
-    const values = recap.curve;
-    let high = 0,
-      low = 0;
-    for (const n of values) {
-      high = Math.max(high, n);
-      low = Math.min(low, n);
-    }
-    const cursor = progress * (values.length - 1);
-    const point = (i: number, value: number) => {
-      const px =
-        layout.align === "left" ? 0 : layout.align === "right" ? -440 : -220;
-      c.lineTo(
-        px + (440 * i) / (values.length - 1),
-        154 - (42 * (value - low)) / (high - low || 1),
-      );
-    };
-    c.beginPath();
-    const last = Math.floor(cursor);
-    for (let i = 0; i <= last; i++) point(i, values[i]);
-    if (cursor > last)
-      point(
-        cursor,
-        values[last] + (values[last + 1] - values[last]) * (cursor - last),
-      );
-    c.strokeStyle = paint;
-    c.lineWidth = 3;
-    c.lineJoin = "round";
-    c.lineCap = "round";
-    c.stroke();
-  }
+  drawPnl(c, design, time, motion.detail);
   c.restore();
 }
