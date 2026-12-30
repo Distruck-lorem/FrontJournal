@@ -20,6 +20,7 @@ import {
   sampleTimes,
   ease,
   type Clip,
+  type MusicPiece,
   type Segment,
 } from "./timeline";
 
@@ -36,7 +37,7 @@ type Options = {
   clips: Clip[];
   parts: Segment[];
   clipVolume: number;
-  music: Media | null;
+  music: (Media & { windows: MusicPiece[] }) | null;
   signal: AbortSignal;
   progress: (time: number, frame: HTMLCanvasElement) => void;
 };
@@ -51,6 +52,7 @@ async function scheduleAudio(
   media: Media,
   signal: AbortSignal,
   segments?: Segment[],
+  windows?: MusicPiece[],
 ) {
   if (!media.volume) return false;
   const track = await input.getPrimaryAudioTrack();
@@ -127,13 +129,10 @@ async function scheduleAudio(
       const at = p.start / fps;
       await schedule(at, start, Math.min(p.stop / fps, length) - at, p);
     }
-  } else {
-    for (let at = 0; at < length; ) {
-      const offset = at === 0 ? start : 0;
-      const span = Math.min(media.length - offset, length - at);
-      if (span < 1e-7) break;
-      await schedule(at, offset, span);
-      at += span;
+  } else if (windows) {
+    for (const window of windows) {
+      signal.throwIfAborted();
+      await schedule(window.at, window.offset, window.span);
     }
   }
   return true;
@@ -241,7 +240,16 @@ export async function recordVideo({
         }
       }
       const soundtrack =
-        song && music && (await scheduleAudio(ctx, song, music, signal));
+        song &&
+        music &&
+        (await scheduleAudio(
+          ctx,
+          song,
+          music,
+          signal,
+          undefined,
+          music.windows,
+        ));
       if (music && !soundtrack)
         throw new Error("Musik tidak terbaca. Pilih file audio lain.");
       if (original || soundtrack) {

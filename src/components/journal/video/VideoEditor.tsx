@@ -34,7 +34,10 @@ import {
   layersAt,
   type Clip,
   type Transition,
+  musicWindows,
+  type MusicPiece,
 } from "./timeline";
+import { TrackEditor } from "./TrackEditor";
 import { ClipList } from "./ClipList";
 import "./video.css";
 
@@ -164,6 +167,21 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
   const [song, setSong] = useState<MediaFile | null>(null);
   const [songLength, setSongLength] = useState(0);
   const [songStart, setSongStart] = useState(0);
+  const [edits, setEdits] = useState<MusicPiece[] | null>(null);
+  const [activeSong, setActiveSong] = useState<number | null>(null);
+  const videoPicker = useRef<HTMLInputElement>(null);
+  const songPicker = useRef<HTMLInputElement>(null);
+  const pieces = useMemo(
+    () =>
+      song && songLength > 0
+        ? (edits ?? [{ at: 0, offset: songStart, span: duration }])
+        : [],
+    [song, songLength, edits, songStart, duration],
+  );
+  const windows = useMemo(
+    () => musicWindows(pieces, songLength, duration),
+    [pieces, songLength, duration],
+  );
   const [clipVolume, setClipVolume, restoreClip] = useVolume(80);
   const [songVolume, setSongVolume, restoreSong] = useVolume(50);
   const mixer = useRef<ReturnType<typeof createMixer> | null>(null);
@@ -182,10 +200,10 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     job = useRef<AbortController | null>(null);
   const useClipAudio =
     custom && clipEnabled && clipVolume > 0 && clips.some((c) => !c.muted);
-  const useMusic = !!song && songVolume > 0;
+  const useMusic = !!song && songVolume > 0 && windows.length > 0;
   const withAudio = useClipAudio || useMusic;
   const sound = audioLabel(useClipAudio, useMusic);
-  const ready = (!custom || loaded) && (!useMusic || songLength > 0);
+  const ready = (!custom || loaded) && (!song || songLength > 0);
   const [outputWidth, outputHeight] = exportSizes[ratio];
   const quality =
     outputWidth + " × " + outputHeight + " · " + fps + " fps · MP4";
@@ -267,6 +285,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     });
     setError("");
     if (!prepareAudio()) setClipEnabled(false);
+    setActiveSong(null);
     setSelected(clips.length);
     setClips([...clips, ...added]);
     setBackground("video");
@@ -278,12 +297,26 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       prev.map((c, i) => (i === index ? { ...c, ...changes } : c)),
     );
   }
+  function splitClip(index: number, point: number) {
+    const clip = clips[index];
+    const url = URL.createObjectURL(clip.file);
+    urls.current.add(url);
+    const next = clips.slice();
+    const right = { ...clip, url, offset: point, cutFrom: clip.url };
+    next.splice(index, 1, { ...clip, end: point }, right);
+    if (next[index + 2]?.cutFrom === clip.url)
+      next[index + 2] = { ...next[index + 2], cutFrom: url };
+    if (clips.length === 1 && manual === null) setManual(duration);
+    setSelected(index + 1);
+    setClips(next);
+  }
   function move(from: number, to: number) {
     if (from === to || !clips[from] || !clips[to]) return;
     const next = clips.slice();
     next.splice(to, 0, ...next.splice(from, 1));
     setClips(next);
-    setSelected(next.indexOf(file));
+    setSelected(to);
+    setActiveSong(null);
     seek(0);
   }
   function remove(index: number) {
@@ -305,6 +338,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     seek(0);
   }
   function selectClip(index: number) {
+    setActiveSong(null);
     setSelected(index);
     setPlaying(false);
     seek(0);
@@ -350,17 +384,30 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     mixer.current?.music.volume(songVolume);
   }, [songVolume, song, clips]);
 
-  function seek(time: number, musicStart = songStart) {
+  function seek(time: number) {
     setTrimTime(null);
     elapsed.current = time;
     setClock(time);
-    positionMedia(music.current, musicStart + time);
   }
 
-  function trim(start: number, stop: number, showEnd = false) {
-    patch(selected, { offset: start, end: stop });
+  function trim(
+    start: number,
+    stop: number,
+    showEnd = false,
+    index = selected,
+  ) {
+    patch(index, { offset: start, end: stop });
+    setActiveSong(null);
+    setSelected(index);
     setPlaying(false);
-    seek(0);
+    const next = sequence(
+      clips.map((c, i) =>
+        i === index ? { ...c, offset: start, end: stop } : c,
+      ),
+      overlap,
+    );
+    const boundary = showEnd ? next[index].stop : next[index].start;
+    seek(Math.min(auto ? fitDuration(next) : duration, boundary / fps));
     setTrimTime(showEnd ? Math.max(start, stop - 1 / fps) : start);
   }
   function playFrom(time: number) {
@@ -388,6 +435,8 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
           framing: clips[part.index].framing,
         }))
       : [];
+    // Keep the last frame while the browser decodes a new seek target.
+    if (layers.some(({ video }) => video.readyState < 2)) return;
     drawFrame(canvas.current, design, elapsed.current, layers);
   });
   useEffect(() => {
@@ -419,6 +468,22 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       });
     }
     function update(force = false) {
+      if (audio) {
+        const window = windows.find(
+          (w) => elapsed.current >= w.at && elapsed.current < w.at + w.span,
+        );
+        if (!window || !playing) audio.pause();
+        else {
+          const target = window.offset + elapsed.current - window.at;
+          if (
+            force ||
+            audio.paused ||
+            (!audio.seeking && Math.abs(audio.currentTime - target) > 0.075)
+          )
+            positionMedia(audio, target);
+          if (audio.paused) play(audio);
+        }
+      }
       if (custom) {
         const frame = Math.min(
           Math.round(duration * fps) - 1,
@@ -436,15 +501,13 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
             mixer.current?.level(video, level);
           if (trimTime !== null || !layer) {
             if (!video.paused) video.pause();
-            if (force || Math.abs(video.currentTime - clip.offset) > 0.05) {
-              if (!video.seeking || force)
-                positionMedia(
-                  video,
-                  trimTime !== null && index === selected
-                    ? trimTime
-                    : clip.offset,
-                );
-            }
+            const inactiveTime =
+              trimTime !== null && index === selected ? trimTime : clip.offset;
+            if (
+              (force || !video.seeking) &&
+              Math.abs(video.currentTime - inactiveTime) > 0.001
+            )
+              positionMedia(video, inactiveTime);
             return;
           }
           const target = clip.offset + layer.time;
@@ -473,7 +536,6 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
         last = now;
         if (elapsed.current >= duration) {
           elapsed.current = 0;
-          positionMedia(audio, songStart);
         }
         if (Math.floor(elapsed.current * 10) !== tenth) {
           tenth = Math.floor(elapsed.current * 10);
@@ -483,13 +545,12 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       }
       token = requestAnimationFrame(tick);
     }
-    elements.forEach((v) => v.addEventListener("seeked", paint));
+    elements.forEach((v) => {
+      v.addEventListener("seeked", paint);
+      v.addEventListener("loadeddata", paint);
+    });
     update(true);
     if (playing) {
-      if (audio) {
-        positionMedia(audio, songStart + elapsed.current);
-        play(audio);
-      }
       token = requestAnimationFrame(tick);
     }
     return () => {
@@ -497,6 +558,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       cancelAnimationFrame(token);
       elements.forEach((v) => {
         v.removeEventListener("seeked", paint);
+        v.removeEventListener("loadeddata", paint);
         v.pause();
       });
       audio?.pause();
@@ -515,7 +577,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     duration,
     useMusic,
     songLength,
-    songStart,
+    windows,
     ready,
     playing,
     recording,
@@ -550,6 +612,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                 file: song.file,
                 length: songLength,
                 offset: songStart,
+                windows,
                 volume: songVolume,
               }
             : null,
@@ -617,7 +680,9 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
           membuat video.
         </p>
       ) : (
-        <div className="fv-body">
+        <div
+          className={"fv-body" + (!result && !recording ? " fv-editing" : "")}
+        >
           <div className="fv-monitor">
             <div className="fv-stage">
               <canvas
@@ -680,12 +745,14 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                     setSongLength(seconds);
                   else {
                     setSong(null);
+                    setActiveSong(null);
                     setError("Durasi musik tidak terbaca. Pilih file lain.");
                   }
                 }}
                 onError={() => {
                   job.current?.abort();
                   setSong(null);
+                  setActiveSong(null);
                   setSongLength(0);
                   setError(
                     "Musik tidak bisa dibaca. Coba MP3, WAV, atau M4A lain.",
@@ -737,6 +804,43 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
               </div>
             )}
           </div>
+          {!result && !recording && (
+            <TrackEditor
+              clips={custom ? clips : []}
+              once={custom ? once : []}
+              duration={duration}
+              clock={clock}
+              playing={playing}
+              selected={selected}
+              select={setSelected}
+              activeSong={activeSong}
+              selectSong={setActiveSong}
+              pieces={pieces}
+              song={song?.file}
+              length={songLength}
+              setPieces={(items) => {
+                if (!items.length) {
+                  setSong(null);
+                  setSongStart(0);
+                  setSongLength(0);
+                  setEdits(null);
+                  setActiveSong(null);
+                } else setEdits(items);
+              }}
+              seek={(time) => {
+                setPlaying(false);
+                seek(time);
+              }}
+              move={move}
+              trim={(index, start, end, showEnd) =>
+                trim(start, end, showEnd, index)
+              }
+              split={splitClip}
+              remove={remove}
+              addVideo={() => videoPicker.current?.click()}
+              addSong={() => songPicker.current?.click()}
+            />
+          )}
           <section className="fv-controls">
             {result ? (
               <div className="fv-done">
@@ -1059,6 +1163,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                       {file ? "Tambah" : "Pilih video"}
                       <input
                         type="file"
+                        ref={videoPicker}
                         accept="video/*"
                         multiple
                         aria-label="Pilih video latar"
@@ -1210,6 +1315,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                       {song ? "Ganti musik" : "Pilih musik"}
                       <input
                         type="file"
+                        ref={songPicker}
                         accept="audio/*"
                         aria-label="Pilih musik"
                         onChange={(e) => {
@@ -1221,6 +1327,8 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                           seek(0);
                           setSongLength(0);
                           setSongStart(0);
+                          setEdits(null);
+                          setActiveSong(0);
                           setSongVolume(songVolume || 50);
                           setSong({
                             file: next,
@@ -1271,6 +1379,8 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                           aria-label="Hapus musik"
                           onClick={() => {
                             setSong(null);
+                            setEdits(null);
+                            setActiveSong(null);
                             setSongStart(0);
                             setSongLength(0);
                             setError("");
@@ -1285,27 +1395,60 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                         change={setSongVolume}
                         restore={restoreSong}
                       />
-                      {songLength > 0 && (
-                        <label>
-                          Mulai musik · {songStart.toFixed(1)}s
-                          <input
-                            type="range"
-                            min={0}
-                            max={Math.max(0, songLength - 0.1)}
-                            step={0.1}
-                            value={songStart}
-                            onChange={(e) => {
-                              setSongStart(+e.target.value);
-                              seek(0, +e.target.value);
-                            }}
-                          />
-                        </label>
+                      {songLength > 0 && pieces.length > 0 && (
+                        <>
+                          <label>
+                            Mulai musik ·{" "}
+                            {(
+                              (pieces[activeSong ?? 0]?.offset ?? 0) %
+                              songLength
+                            ).toFixed(1)}
+                            s
+                            <input
+                              type="range"
+                              aria-label="Mulai musik"
+                              min={0}
+                              max={Math.max(0, songLength - 0.1)}
+                              step={0.1}
+                              value={
+                                (pieces[activeSong ?? 0]?.offset ?? 0) %
+                                songLength
+                              }
+                              onChange={(e) => {
+                                const value = +e.target.value;
+                                if (edits)
+                                  setEdits(
+                                    pieces.map((p, i) =>
+                                      i === (activeSong ?? 0)
+                                        ? { ...p, offset: value }
+                                        : p,
+                                    ),
+                                  );
+                                else setSongStart(value);
+                                seek(pieces[activeSong ?? 0]?.at ?? 0);
+                              }}
+                            />
+                          </label>
+                          {edits && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEdits(null);
+                                setActiveSong(0);
+                                setSongStart(0);
+                                seek(0);
+                              }}
+                            >
+                              Reset potongan musik
+                            </button>
+                          )}
+                        </>
                       )}
                     </>
                   )}
                   <p>
                     {song
-                      ? "Musik yang lebih pendek akan diulang."
+                      ? "Geser musik di timeline. Jika sumbernya pendek, musik diulang sampai ujung potongan."
                       : custom
                         ? "Atur suara asli klip atau campur dengan musik."
                         : "Tambahkan musik dari perangkatmu."}

@@ -16,6 +16,7 @@ export type Clip = {
   end: number;
   framing: Framing;
   muted: boolean;
+  cutFrom?: string;
 };
 export type Transition = "fade" | "slide" | "cut";
 export type Segment = {
@@ -29,7 +30,7 @@ export type Segment = {
 // Quantize cuts to output frames. Each join uses at most half of either
 // adjacent clip so even very short clips never produce triple overlaps.
 export function sequence(
-  clips: Pick<Clip, "offset" | "end">[],
+  clips: (Pick<Clip, "offset" | "end" | "cutFrom"> & { url?: string })[],
   overlapSeconds: number,
   duration?: number,
 ) {
@@ -44,7 +45,9 @@ export function sequence(
     const index = i % sizes.length;
     const prev = parts.at(-1);
     const fade =
-      prev && sizes.length > 1
+      prev &&
+      sizes.length > 1 &&
+      !(clips[index].cutFrom && clips[index].cutFrom === clips[prev.index].url)
         ? Math.min(
             Math.round(overlapSeconds * fps),
             Math.floor(sizes[prev.index] / 2),
@@ -89,6 +92,107 @@ export function* sampleTimes(
   for (let frame = part.start; frame < Math.min(total, part.stop); frame++) {
     yield Math.max(first, offset + (frame - part.start) / fps);
   }
+}
+
+export type MusicPiece = { at: number; offset: number; span: number };
+export type EditEdge = "left" | "right" | "body";
+export const snapTime = (seconds: number) => Math.round(seconds * fps) / fps;
+export const clamp = (x: number, min: number, max: number) =>
+  Math.max(min, Math.min(x, max));
+
+export function editMusic(
+  pieces: MusicPiece[],
+  index: number,
+  edge: EditEdge,
+  delta: number,
+  duration: number,
+) {
+  const p = pieces[index],
+    prev = pieces[index - 1],
+    next = pieces[index + 1];
+  const start = prev ? prev.at + prev.span : 0;
+  const stop = next?.at ?? Math.max(duration, p.at + p.span);
+  const min = Math.min(0.2, p.span);
+  const end = p.at + p.span;
+  const changed = { ...p };
+  if (edge === "left") {
+    changed.at = clamp(
+      snapTime(p.at + delta),
+      Math.max(start, p.at - p.offset),
+      end - min,
+    );
+    changed.offset = Math.max(0, p.offset + changed.at - p.at);
+    changed.span = end - changed.at;
+  } else if (edge === "right") {
+    changed.span = clamp(snapTime(end + delta), p.at + min, stop) - p.at;
+  } else {
+    // Preserve the whole selection when sliding beyond the export boundary.
+    changed.at = clamp(
+      snapTime(p.at + delta),
+      start,
+      next ? next.at - p.span : Math.max(p.at, duration - min),
+    );
+  }
+  return pieces.map((piece, i) => (i === index ? changed : piece));
+}
+export function splitMusic(pieces: MusicPiece[], index: number, time: number) {
+  const p = pieces[index],
+    span = snapTime(time) - p.at;
+  if (span < 0.199999 || p.span - span < 0.199999) return pieces;
+  return [
+    ...pieces.slice(0, index),
+    { ...p, span },
+    { at: p.at + span, offset: p.offset + span, span: p.span - span },
+    ...pieces.slice(index + 1),
+  ];
+}
+// Both the MP4 renderer and the preview consume the same source windows,
+// including intentional gaps, repeats and music extending past the export.
+export function musicWindows(
+  pieces: MusicPiece[],
+  length: number,
+  duration: number,
+) {
+  const windows: MusicPiece[] = [];
+  if (length <= 0 || !Number.isFinite(length)) return windows;
+  for (const p of pieces) {
+    let at = p.at,
+      offset = p.offset % length;
+    const end = Math.min(duration, p.at + p.span);
+    while (at < end - 1e-7) {
+      const span = Math.min(end - at, length - offset);
+      windows.push({ at, offset, span });
+      at += span;
+      offset = 0;
+    }
+  }
+  return windows;
+}
+export function editClip(
+  clip: Pick<Clip, "length" | "offset" | "end">,
+  edge: "left" | "right",
+  delta: number,
+) {
+  const { length, offset, end } = clip;
+  const min = Math.min(0.2, length);
+  return edge === "left"
+    ? { offset: clamp(snapTime(offset + delta), 0, end - min), end }
+    : { offset, end: clamp(snapTime(end + delta), offset + min, length) };
+}
+export function cutPoint(
+  clip: Pick<Clip, "offset" | "end">,
+  part: Segment,
+  time: number,
+) {
+  const frame = Math.round(time * fps);
+  const point = clip.offset + (frame - part.start) / fps;
+  // Keep enough footage for the transition at either end after a split.
+  if (
+    frame - part.start < Math.max(12, 2 * part.fadeIn) ||
+    part.stop - frame < Math.max(12, 2 * part.fadeOut)
+  )
+    return null;
+  return point;
 }
 
 // Cover the destination at every zoom level without exposing black borders.
