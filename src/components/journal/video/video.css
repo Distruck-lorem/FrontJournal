@@ -481,6 +481,36 @@ dialog.fj-video .fv-export {
   border: 1px solid #303642;
   background: linear-gradient(165deg, #151b24, #0c0e12 70%);
 }
+.fv-align {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.fj-video .fv-align button {
+  flex: 1 0 auto;
+  min-height: 31px;
+  padding: 4px 6px;
+  gap: 4px;
+  font-size: 11px;
+  text-transform: capitalize;
+}
+.fv-align [data-current="true"] svg {
+  color: #aad3ff;
+}
+.fv-ornaments {
+  display: grid;
+  align-items: end;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+.fj-video .fv-ornaments label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.fv-ornaments select {
+  width: 100%;
+}
 .fv-typeface,
 .fv-place {
   display: grid;
@@ -596,6 +626,65 @@ dialog.fj-video .fv-export {
   padding: 2px;
 }
 
+.fv-duration {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid #303947;
+  background: linear-gradient(140deg, #151d28, #0d0f14 75%);
+}
+.fj-video .fv-duration label {
+  font-weight: 600;
+  color: #edf4ff;
+  font-size: 13px;
+}
+.fv-duration .fv-length {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #aabbcf;
+  font-size: 11px;
+}
+.fj-video .fv-length input[type="text"] {
+  flex: none;
+  width: 72px;
+  text-align: center;
+  font-size: 14px;
+  padding: 5px 3px;
+  color: #e3f1ff;
+  border-color: #415773;
+  background: #0c1119;
+  font-variant-numeric: tabular-nums;
+}
+.fj-video .fv-length input[aria-invalid="true"] {
+  border-color: #dc9494;
+}
+.fj-video .fv-length button {
+  min-height: 32px;
+  width: 30px;
+  padding: 0;
+  font-size: 17px;
+}
+.fj-video .fv-duration .fv-row button {
+  font-size: 11px;
+  min-height: 30px;
+  padding: 4px 2px;
+  border-radius: 8px;
+}
+.fv-duration .fv-row {
+  flex-wrap: wrap;
+}
+.fv-duration .fv-row button {
+  flex-basis: auto;
+}
+@media (max-width: 390px) {
+  .fv-duration .fv-intro {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
 .fv-timing {
   display: grid;
   gap: 10px;

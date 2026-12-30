@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { Italic, RotateCcw, Upload } from "lucide-react";
-import { fonts, type PnlStyle } from "./pnl";
+import {
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  Play,
+  Italic,
+  RotateCcw,
+  Upload,
+} from "lucide-react";
+import { alignment, entrances, ornaments, fonts, type PnlStyle } from "./pnl";
 
 type LocalFont = { name: string; family: string };
 export function useLocalFonts() {
@@ -68,12 +76,14 @@ export function PnlControls({
   style: s,
   maxScale,
   change,
+  replay,
   reset,
   custom,
 }: {
   style: PnlStyle;
   maxScale: number;
   change: Change;
+  replay: () => void;
   reset: () => void;
   custom: ReturnType<typeof useLocalFonts>;
 }) {
@@ -115,6 +125,74 @@ export function PnlControls({
         >
           <RotateCcw size={13} />
           Reset gaya
+        </button>
+      </div>
+      <div className="fv-align" role="group" aria-label="Perataan komposisi">
+        <button
+          type="button"
+          aria-pressed={s.alignment === "auto"}
+          onClick={() => change({ alignment: "auto" })}
+        >
+          Otomatis
+        </button>
+        {(["left", "center", "right"] as const).map((side, i) => {
+          const Icon = [AlignLeft, AlignCenter, AlignRight][i];
+          return (
+            <button
+              type="button"
+              key={side}
+              aria-pressed={s.alignment === side}
+              data-current={alignment(s) === side}
+              aria-label={"Rata " + horizontal[i]}
+              onClick={() => change({ alignment: side, x: i - 1 })}
+            >
+              <Icon size={15} />
+              {horizontal[i]}
+            </button>
+          );
+        })}
+      </div>
+      <div className="fv-ornaments">
+        <label>
+          Ornamen
+          <select
+            value={s.ornament}
+            aria-label="Ornamen"
+            onChange={(e) =>
+              change({ ornament: e.target.value as PnlStyle["ornament"] })
+            }
+          >
+            {Object.entries(ornaments).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Animasi masuk
+          <select
+            value={s.entrance}
+            aria-label="Animasi masuk"
+            onChange={(e) => {
+              change({ entrance: e.target.value as PnlStyle["entrance"] });
+              replay();
+            }}
+          >
+            {Object.entries(entrances).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          onClick={replay}
+          aria-label="Coba animasi masuk"
+          title="Coba animasi masuk"
+        >
+          <Play size={14} />
         </button>
       </div>
       <div className="fv-typeface">
@@ -192,7 +270,9 @@ export function PnlControls({
                 type="button"
                 aria-label={"Posisi " + row + " " + col}
                 aria-pressed={s.x === i - 1 && s.y === j - 1}
-                onClick={() => change({ x: i - 1, y: j - 1 })}
+                onClick={() =>
+                  change({ x: i - 1, y: j - 1, alignment: "auto" })
+                }
               />
             )),
           )}
@@ -215,7 +295,8 @@ export function PnlControls({
         </div>
       </div>
       <p>
-        Geser angka di pratinjau. Kecilkan ukuran untuk ruang gerak lebih luas.
+        Geser angka di pratinjau. Dalam mode otomatis, ornamen dan teks
+        mengikuti posisi angka.
       </p>
       <details>
         <summary>Detail angka & warna</summary>

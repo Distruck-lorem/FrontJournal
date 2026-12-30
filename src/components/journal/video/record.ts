@@ -12,6 +12,7 @@ import {
   Output,
   VideoSampleSink,
 } from "mediabunny";
+import { browserFrame } from "./browserFrame";
 import { drawFrame, type VideoLayer, type Design, type formats } from "./frame";
 import {
   exportSizes,
@@ -35,6 +36,8 @@ type Options = {
   ratio: keyof typeof formats;
   duration: number;
   clips: Clip[];
+  previews: HTMLVideoElement[];
+  onCompatibility: (message: string) => void;
   parts: Segment[];
   clipVolume: number;
   music: (Media & { windows: MusicPiece[] }) | null;
@@ -150,6 +153,8 @@ export async function recordVideo({
   ratio,
   duration,
   clips,
+  previews,
+  onCompatibility,
   parts,
   clipVolume,
   music,
@@ -191,26 +196,59 @@ export async function recordVideo({
     Segment,
     ReturnType<VideoSampleSink["samplesAtTimestamps"]>
   >();
-  async function read(part: Segment) {
-    let frames = decoders.get(part);
-    if (!frames) {
-      const track = await inputs.get(part.index)!.getPrimaryVideoTrack();
-      if (!track || !(await track.canDecode()))
-        throw new Error(
-          "Klip " +
-            (part.index + 1) +
-            " gagal dibaca untuk ekspor. Coba MP4 H.264 atau WebM.",
+  const compatibility = new Map<number, string>();
+  async function read(part: Segment, time: number) {
+    const { index } = part;
+    const clip = clips[index];
+    let description = compatibility.get(index);
+    if (!description) {
+      let frames = decoders.get(part);
+      try {
+        if (!frames) {
+          const track = await inputs.get(index)!.getPrimaryVideoTrack();
+          if (track && (await track.canDecode())) {
+            const first = await track.getFirstTimestamp();
+            frames = new VideoSampleSink(track).samplesAtTimestamps(
+              sampleTimes(part, clip.offset, first, total),
+            );
+            decoders.set(part, frames);
+          }
+        }
+        const sample = (await frames?.next())?.value;
+        if (sample) return sample;
+      } catch (error) {
+        signal.throwIfAborted();
+        console.warn(
+          "Decoder video tidak tersedia, mencoba pemutar browser.",
+          error,
         );
-      const first = await track.getFirstTimestamp();
-      frames = new VideoSampleSink(track).samplesAtTimestamps(
-        sampleTimes(part, clips[part.index].offset, first, total),
+      }
+      if (frames) {
+        await frames.return().catch(() => {});
+        decoders.delete(part);
+      }
+      const codec = await inputs
+        .get(index)!
+        .getPrimaryVideoTrack()
+        .then((t) => t?.getCodec())
+        .catch(() => null);
+      description =
+        "Klip " +
+        (index + 1) +
+        (codec
+          ? " (" + (codec === "hevc" ? "HEVC/H.265" : codec.toUpperCase()) + ")"
+          : "");
+      compatibility.set(index, description);
+      onCompatibility(
+        description + " memakai pemutar browser. Ekspor bisa lebih lama.",
       );
-      decoders.set(part, frames);
     }
-    const sample = (await frames.next()).value;
-    if (!sample)
-      throw new Error("Ada frame klip yang tidak terbaca. Coba klip lain.");
-    return sample;
+    return browserFrame(
+      previews[index],
+      clip.offset + time,
+      signal,
+      description,
+    );
   }
   try {
     for (const { index } of parts)
@@ -281,8 +319,8 @@ export async function recordVideo({
       const t = i / fps;
       const layers: VideoLayer[] = [];
       try {
-        for (const { part, mix } of layersAt(parts, i)) {
-          const sample = await read(part);
+        for (const { part, mix, time } of layersAt(parts, i)) {
+          const sample = await read(part, time);
           layers.push({
             video: sample,
             framing: clips[part.index].framing,

@@ -5,6 +5,9 @@ import {
   fps,
   sequence,
   fitDuration,
+  animationTiming,
+  parseDuration,
+  maxDuration,
   layersAt,
   sampleTimes,
 } from "./timeline";
@@ -17,12 +20,65 @@ describe("Story MP4 timeline", () => {
     });
     expect(fps).toBe(60);
   });
-  it.each([5, 8, 10, 15, 30, 60])(
+  it.each([
+    ["12,5", 12.5],
+    ["1:30", 90],
+    ["00:03.25", 3.25],
+    ["1.01", 61 / 60],
+    ["5:00", 300],
+    ["1", 1],
+  ] as const)(
+    "accepts custom length %s on the video frame grid",
+    (value, expected) => {
+      expect(parseDuration(value)).toBe(expected);
+    },
+  );
+  it.each([
+    "",
+    "1:60",
+    "0",
+    "0.95",
+    "300.01",
+    "-4",
+    "12s",
+    "1:",
+    "2:3",
+    "1.234",
+    "NaN",
+  ])("rejects invalid duration %s", (value) => {
+    expect(parseDuration(value)).toBeNull();
+  });
+  it("keeps the end amount readable with or without an intro", () => {
+    for (const duration of [1, 1.25, 2, 3.5, 8, 90, 300])
+      for (const intro of [true, false]) {
+        const t = animationTiming(duration, intro, 3, 300);
+        expect(t.introTime + t.countSeconds + 0.5).toBeLessThanOrEqual(
+          duration + 1e-8,
+        );
+        expect(t.countSeconds).toBeGreaterThanOrEqual(0.2);
+        if (!intro) expect(t.introTime).toBe(0);
+      }
+    expect(animationTiming(8, true, 0.9, 2)).toMatchObject({
+      introTime: 0.9,
+      countSeconds: 2,
+    });
+  });
+  it("fits a short trim or a long clip, including the supported bounds", () => {
+    for (const [end, expected] of [
+      [0.5, 1],
+      [3.5, 3.5],
+      [95, 95],
+      [600, maxDuration],
+    ]) {
+      expect(fitDuration(sequence([{ offset: 0, end }], 0))).toBe(expected);
+    }
+  });
+  it.each([1, 3.25, 5, 8, 10, 12.5, 15, 30, 60, 90, 300])(
     "uses exactly 60 frames per second over %i seconds",
     (duration) => {
       const frames = Array.from(
         sampleTimes(
-          sequence([{ offset: 0, end: 80 }], 0)[0],
+          sequence([{ offset: 0, end: maxDuration }], 0)[0],
           0,
           0,
           duration * fps,
@@ -75,8 +131,8 @@ describe("Story MP4 timeline", () => {
         );
     }
     expect(sequence([], 1, 10)).toEqual([]);
-    expect(fitDuration(sequence(clips, 1))).toEqual(5);
-    expect(fitDuration(sequence([{ offset: 0, end: 61 }], 1))).toEqual(60);
+    expect(fitDuration(sequence(clips, 1))).toEqual(2.4);
+    expect(fitDuration(sequence([{ offset: 0, end: 61 }], 1))).toEqual(61);
   });
   it("uses the same zoom and pan at preview and export sizes", () => {
     for (const scale of [1, 1.5]) {

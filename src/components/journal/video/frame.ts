@@ -1,7 +1,7 @@
 import { cropVideo, type Framing, type Transition } from "./timeline";
 import type { VideoSample } from "mediabunny";
 import type { Recap } from "./recap";
-import { drawPnl, layouts, type PnlStyle } from "./pnl";
+import { alignment, drawPnl, layouts, type PnlStyle } from "./pnl";
 export { layouts };
 
 export const formats = {
@@ -272,6 +272,24 @@ export function drawClipPreview(
     ]);
 }
 
+export function entranceMotion(
+  style: Pick<PnlStyle, "x" | "alignment" | "entrance">,
+  progress: number,
+) {
+  const direction =
+    style.entrance === "auto" ? alignment(style) : style.entrance;
+  const rest = 1 - progress;
+  const dx = direction === "left" ? -1 : direction === "right" ? 1 : 0;
+  const dy = direction === "top" ? -1 : direction === "bottom" ? 1 : 0;
+  return {
+    x: dx * rest * 120,
+    y: dy * rest * 82 + (direction === "center" ? 22 * rest : 0),
+    scale:
+      1 -
+      rest * (direction === "zoom" ? 0.26 : direction === "center" ? 0.02 : 0),
+  };
+}
+
 export function drawFrame(
   canvas: HTMLCanvasElement,
   design: Design,
@@ -312,7 +330,22 @@ export function drawFrame(
   c.shadowColor = "#000a";
   c.shadowBlur = 14;
   c.save();
-  c.globalAlpha = motion.opacity;
+  const enter = design.intro
+    ? smooth(seconds / (design.introSeconds * 0.52))
+    : 1;
+  const mark = entranceMotion(design.style, enter);
+  c.translate(
+    mark.x,
+    design.style.entrance === "auto" && alignment(design.style) === "center"
+      ? 0
+      : mark.y,
+  );
+  c.scale(mark.scale, mark.scale);
+  c.globalAlpha =
+    motion.opacity *
+    (design.style.entrance === "auto" && alignment(design.style) === "center"
+      ? 1
+      : enter);
   c.shadowColor =
     design.accent +
     Math.round(motion.backdrop * 85)
@@ -332,8 +365,9 @@ export function drawFrame(
   if (caption)
     line(caption, -top + 8 * (1 - motion.detail), 24, 550, "#fff", 600);
   c.globalAlpha = motion.reveal;
-  c.translate(x, y + 22 * (1 - motion.reveal));
-  const zoom = scale * (0.98 + 0.02 * motion.reveal);
+  const entrance = entranceMotion(design.style, motion.reveal);
+  c.translate(x + entrance.x, y + entrance.y);
+  const zoom = scale * entrance.scale;
   c.scale(zoom, zoom);
   drawPnl(c, design, time, motion.detail);
   c.restore();

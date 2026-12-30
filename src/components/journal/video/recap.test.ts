@@ -4,8 +4,15 @@ import {
   placement,
   introDuration,
   introMotion,
+  entranceMotion,
 } from "./frame";
-import { amountFont, defaultStyle, amountParts } from "./pnl";
+import {
+  alignment,
+  entrances,
+  amountFont,
+  defaultStyle,
+  amountParts,
+} from "./pnl";
 import { describe, expect, it } from "vitest";
 import { animatedResult, videoRecap, videoSources } from "./recap";
 const row = {
@@ -126,7 +133,7 @@ describe("Video templates", () => {
       const unit = Math.min(width, height) / 720;
       const w = width / unit,
         h = height / unit;
-      expect(layouts).toHaveLength(5);
+      expect(layouts).toHaveLength(10);
       for (const layout of layouts) {
         for (const zoom of [0.4, 1, 1.6])
           for (const horizontal of [-1, 0, 1])
@@ -155,6 +162,35 @@ describe("Video templates", () => {
       }
     },
   );
+});
+
+describe("Aligned P&L entrances", () => {
+  it("anchors Muse to the selected edge and lets the entrance override it", () => {
+    const style = defaultStyle(layouts[1]);
+    expect(style.ornament).toBe("star");
+    expect(alignment(style)).toBe("center");
+    for (const sign of [-1, 1]) {
+      const side = { ...style, x: sign };
+      expect(alignment(side)).toBe(sign < 0 ? "left" : "right");
+      expect(entranceMotion(side, 0).x * sign).toBeGreaterThan(0);
+      expect(entranceMotion({ ...side, entrance: "left" }, 0).x).toBeLessThan(
+        0,
+      );
+      expect(alignment({ ...side, alignment: "center" })).toBe("center");
+    }
+  });
+  it("ends all motions at the selected coordinates with no scale drift", () => {
+    for (const entrance of Object.keys(
+      entrances,
+    ) as (keyof typeof entrances)[]) {
+      const motion = entranceMotion(
+        { ...defaultStyle(layouts[1]), entrance },
+        1,
+      );
+      expect(Math.abs(motion.x) + Math.abs(motion.y)).toBe(0);
+      expect(motion.scale).toBe(1);
+    }
+  });
 });
 
 describe("Matrix-to-header transition", () => {

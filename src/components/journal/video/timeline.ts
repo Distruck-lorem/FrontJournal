@@ -67,8 +67,42 @@ export function sequence(
   }
   return parts;
 }
+// MP4 and the stereo mix are buffered in memory until export completes.
+export const maxDuration = 300;
 export function fitDuration(parts: Segment[]) {
-  return Math.min(60, Math.max(5, (parts.at(-1)?.stop ?? 0) / fps));
+  return clamp((parts.at(-1)?.stop ?? 0) / fps, 1, maxDuration);
+}
+export function parseDuration(value: string) {
+  const match = /^(?:(\d+):([0-5]\d)|([0-9]+))(?:[.,](\d{1,2}))?$/.exec(
+    value.trim(),
+  );
+  if (!match) return null;
+  const seconds =
+    Number(match[3] ?? match[2]) +
+    Number(match[1] ?? 0) * 60 +
+    Number("0." + (match[4] ?? "0"));
+  return seconds >= 1 && seconds <= maxDuration ? snapTime(seconds) : null;
+}
+
+export function animationTiming(
+  duration: number,
+  intro: boolean,
+  requestedIntro: number,
+  requestedCount: number,
+) {
+  // Keep a short hold after the 200 ms count-in, even in a one-second video.
+  const tenths = Math.floor(duration * 10);
+  const introMax = Math.min(30, tenths - 7) / 10;
+  const introSeconds = Math.min(requestedIntro, introMax);
+  const introTime = intro ? introSeconds : 0;
+  const countMax = (tenths - Math.round(introTime * 10) - 5) / 10;
+  return {
+    introMax,
+    introSeconds,
+    introTime,
+    countMax,
+    countSeconds: Math.min(requestedCount, countMax),
+  };
 }
 export function ease(t: number) {
   const x = Math.min(1, Math.max(0, t));

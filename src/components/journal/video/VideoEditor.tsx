@@ -33,6 +33,10 @@ import {
   fps,
   sequence,
   fitDuration,
+  animationTiming,
+  maxDuration,
+  parseDuration,
+  snapTime,
   layersAt,
   type Clip,
   type Transition,
@@ -184,7 +188,9 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
   const [selected, setSelected] = useState(0);
   const [transition, setTransition] = useState<Transition>("fade");
   const [fade, setFade] = useState(0.5);
-  const [manual, setManual] = useState<number | null>(null);
+  const [manual, setManual] = useState<number | "clips" | null>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const invalidDuration = draft !== null && parseDuration(draft) === null;
   const file = clips[selected];
   const {
     length = 0,
@@ -198,8 +204,19 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     () => (loaded ? sequence(clips, overlap) : []),
     [clips, loaded, overlap],
   );
-  const auto = custom && clips.length > 1 && manual === null;
-  const duration = auto ? fitDuration(once) : (manual ?? 8);
+  const auto =
+    custom && (manual === "clips" || (clips.length > 1 && manual === null));
+  const duration =
+    auto && loaded
+      ? fitDuration(once)
+      : typeof manual === "number"
+        ? manual
+        : 8;
+  function changeDuration(value: number | "clips") {
+    setDraft(null);
+    setManual(value);
+    seek(0);
+  }
   const parts = useMemo(
     () => (custom && loaded ? sequence(clips, overlap, duration) : []),
     [custom, loaded, clips, overlap, duration],
@@ -212,11 +229,10 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
   const [caption, setCaption] = useState("");
   const [layout, setLayout] = useState<Design["layout"]>(layouts[0]);
   const [intro, setIntro] = useState(true);
-  const [introSeconds, setIntroSeconds] = useState(introDuration);
+  const [requestedIntro, setIntroSeconds] = useState(introDuration);
   const [countLength, setCountLength] = useState(2);
-  const introTime = intro ? introSeconds : 0;
-  const countMax = Math.round((duration - introTime - 0.6) * 10) / 10;
-  const countSeconds = Math.min(countLength, countMax);
+  const { introMax, introSeconds, introTime, countMax, countSeconds } =
+    animationTiming(duration, intro, requestedIntro, countLength);
 
   const [startColor, setStartColor] = useState<string>(palettes[0][1]);
   const [accent, setAccent] = useState<string>(palettes[0][2]);
@@ -261,6 +277,10 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     () => musicWindows(pieces, songLength, duration),
     [pieces, songLength, duration],
   );
+  const lastEdit = edits?.at(-1);
+  const musicEnd = snapTime(
+    lastEdit ? lastEdit.at + lastEdit.span : songLength - songStart,
+  );
   const [clipVolume, setClipVolume, restoreClip] = useVolume(80);
   const [songVolume, setSongVolume, restoreSong] = useVolume(50);
   const mixer = useRef<ReturnType<typeof createMixer> | null>(null);
@@ -270,6 +290,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
   const [playing, setPlaying] = useState(true);
   const [clock, setClock] = useState(0);
   const [error, setError] = useState("");
+  const [compatibility, setCompatibility] = useState("");
   const [recording, setRecording] = useState(false);
   const [result, setResult] = useState("");
   const [resultSound, setResultSound] = useState("");
@@ -321,7 +342,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       startColor,
     ],
   );
-  // Keep all five thumbnails stable while dragging the overlay.
+  // Keep the thumbnails stable while dragging the overlay.
   const sampleDesign = useMemo(
     () => recap && { recap, accent, startColor },
     [recap, accent, startColor],
@@ -335,7 +356,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       ...prev,
       [layout.id]: { ...(prev[layout.id] ?? defaultStyle(layout)), ...patch },
     }));
-    if (trimPreview || elapsed.current < introTime + 0.35)
+    if (!patch.entrance && (trimPreview || elapsed.current < introTime + 0.35))
       seek(introTime + countSeconds + 0.25);
   }
   function startDrag(event: React.PointerEvent<HTMLCanvasElement>) {
@@ -790,6 +811,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       return;
     const controller = new AbortController();
     job.current = controller;
+    setCompatibility("");
     setRecording(true);
     setPlaying(false);
     setError("");
@@ -808,6 +830,8 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
         duration,
         signal: controller.signal,
         clips: custom ? clips : [],
+        previews: Array.from(videos.current?.querySelectorAll("video") ?? []),
+        onCompatibility: setCompatibility,
         parts,
         clipVolume: useClipAudio ? clipVolume : 0,
         music:
@@ -939,7 +963,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                     job.current?.abort();
                     patch(i, { length: -1 });
                     setError(
-                      "Klip tidak terbaca. Hapus klip yang bermasalah lalu coba file lain.",
+                      "Klip tidak bisa diputar di browser ini. Jika MP4 memakai HEVC/H.265, gunakan salinan H.264 dengan audio AAC.",
                     );
                   }}
                 />
@@ -1150,6 +1174,121 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                     Trade tertutup sesuai pilihan akun dan filter jurnal.
                     Tanggal mengikuti waktu entry New York.
                   </p>
+                  <section
+                    className="fv-duration"
+                    aria-label="Pengaturan durasi"
+                  >
+                    <div className="fv-intro">
+                      <label htmlFor="fv-length">Durasi video</label>
+                      <div className="fv-length">
+                        <button
+                          type="button"
+                          aria-label="Kurangi satu detik"
+                          disabled={duration <= 1}
+                          onClick={() =>
+                            changeDuration(Math.max(1, snapTime(duration - 1)))
+                          }
+                        >
+                          −
+                        </button>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          id="fv-length"
+                          aria-describedby="fv-duration-tip"
+                          aria-invalid={invalidDuration}
+                          value={draft ?? String(+duration.toFixed(2))}
+                          onFocus={(e) => e.currentTarget.select()}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            const seconds = parseDuration(value);
+                            setDraft(value);
+                            if (seconds !== null) {
+                              setManual(seconds);
+                              seek(0);
+                            }
+                          }}
+                          onBlur={() => {
+                            if (!invalidDuration) setDraft(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !invalidDuration)
+                              e.currentTarget.blur();
+                            if (e.key === "Escape") {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setDraft(null);
+                              e.currentTarget.blur();
+                            }
+                          }}
+                        />
+                        <span>dtk</span>
+                        <button
+                          type="button"
+                          aria-label="Tambah satu detik"
+                          disabled={duration >= maxDuration}
+                          onClick={() =>
+                            changeDuration(
+                              Math.min(maxDuration, snapTime(duration + 1)),
+                            )
+                          }
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                    <div className="fv-row">
+                      {[5, 10, 15, 30, 60].map((n) => (
+                        <button
+                          type="button"
+                          key={n}
+                          aria-pressed={
+                            !invalidDuration && !auto && duration === n
+                          }
+                          onClick={() => changeDuration(n)}
+                        >
+                          {n} dtk
+                        </button>
+                      ))}
+                    </div>
+                    {((custom && loaded) || (song && musicEnd > 0)) && (
+                      <div className="fv-row">
+                        {custom && loaded && (
+                          <button
+                            type="button"
+                            aria-pressed={auto}
+                            onClick={() => changeDuration("clips")}
+                          >
+                            Ikuti klip · {+fitDuration(once).toFixed(2)} dtk
+                          </button>
+                        )}
+                        {song && musicEnd >= 1 && musicEnd <= maxDuration && (
+                          <button
+                            type="button"
+                            onClick={() => changeDuration(musicEnd)}
+                          >
+                            Samakan musik · {+musicEnd.toFixed(2)} dtk
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <p
+                      id="fv-duration-tip"
+                      role={invalidDuration ? "alert" : undefined}
+                    >
+                      {invalidDuration
+                        ? "Masukkan 1–300 detik, misalnya 12,5 atau 1:30."
+                        : auto
+                          ? "Durasi mengikuti potongan dan transisi klip. Ketik angka untuk mengatur sendiri."
+                          : "Ketik detik atau menit:detik, misalnya 12,5 atau 1:30. Maks. 5 menit."}
+                    </p>
+                    {duration > 60 && (
+                      <p>
+                        Ekspor panjang membutuhkan lebih banyak memori. Biarkan
+                        tab tetap terbuka.
+                      </p>
+                    )}
+                  </section>
                   <h3>Gaya angka P&L</h3>
                   <div
                     role="group"
@@ -1205,6 +1344,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                     style={style}
                     maxScale={bounds.maxScale}
                     change={updateStyle}
+                    replay={replay}
                     reset={() => updateStyle(defaultStyle(layout))}
                     custom={customFonts}
                   />
@@ -1230,40 +1370,14 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                     </button>
                   </div>
                   <div className="fv-timing">
-                    <label>
-                      Durasi video
-                      <select
-                        aria-label="Durasi video"
-                        value={auto ? "auto" : duration}
-                        onChange={(e) => {
-                          setManual(
-                            e.target.value === "auto" ? null : +e.target.value,
-                          );
-                          seek(0);
-                        }}
-                      >
-                        {custom && clips.length > 1 && (
-                          <option value="auto">
-                            Otomatis · {fitDuration(once).toFixed(2)} dtk
-                          </option>
-                        )}
-                        {Array.from({ length: 56 }, (_, i) => i + 5).map(
-                          (d) => (
-                            <option value={d} key={d}>
-                              {d} dtk
-                            </option>
-                          ),
-                        )}
-                      </select>
-                    </label>
                     {intro && (
                       <label>
                         Durasi intro
                         <input
                           type="range"
                           aria-label="Durasi intro"
-                          min={0.5}
-                          max={3}
+                          min={Math.min(0.5, introMax)}
+                          max={introMax}
                           step={0.1}
                           value={introSeconds}
                           onChange={(e) => {
@@ -1279,7 +1393,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                       <input
                         type="range"
                         aria-label="Durasi animasi P&L"
-                        min={1}
+                        min={Math.min(1, countMax)}
                         max={countMax}
                         step={0.1}
                         value={countSeconds}
@@ -1419,10 +1533,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                       duration={duration}
                       auto={auto}
                       preview={playFrom}
-                      fit={() => {
-                        setManual(null);
-                        seek(0);
-                      }}
+                      fit={() => changeDuration("clips")}
                       clock={clock}
                     />
                   )}
@@ -1749,8 +1860,11 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                   )}
                   <p>
                     {recording
-                      ? "Merender MP4 60 fps. Biarkan tab ini terbuka."
-                      : quality + " · " + sound + " · Lokal"}
+                      ? compatibility ||
+                        "Merender MP4 60 fps. Biarkan tab ini terbuka."
+                      : invalidDuration
+                        ? "Perbaiki durasi video sebelum ekspor."
+                        : quality + " · " + sound + " · Lokal"}
                   </p>
                   {error && <p role="alert">{error}</p>}
                   {recording ? (
@@ -1760,7 +1874,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                   ) : (
                     <button
                       className="fv-export"
-                      disabled={!ready || extracting}
+                      disabled={!ready || extracting || invalidDuration}
                       onClick={exportClip}
                     >
                       <Download size={17} /> Ekspor video MP4
