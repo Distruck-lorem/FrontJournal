@@ -11,7 +11,7 @@ import {
 import type { JournalTrade, JournalTag } from "@/types/journal";
 import type { TradeNewsMatch } from "@/lib/economic-news";
 import { formatNyTime, formatPoints, formatR, formatUsd } from "./formatters";
-import type { JournalGroup } from "./journal-groups";
+import { groupMarket, type JournalGroup } from "./journal-groups";
 import "./journal-book.css";
 
 type Actions = {
@@ -103,9 +103,7 @@ export function MultiSummary({
     <details className="jb-summary">
       <summary>
         <span>{formatNyTime(g.first.entryTime)}</span>
-        <strong>
-          {g.first.symbol} · {g.first.direction}
-        </strong>
+        <strong>{groupMarket(g.entries)}</strong>
         {badge}
         <span className="jb-batch">Multi · {g.label}</span>
         <span>
@@ -291,7 +289,10 @@ function Spread({
                 aria-pressed={t.id === row.id}
                 onClick={() => setEntry(row.id)}
               >
-                <span>#{num(g.numbers[i])}</span>
+                <span>
+                  #{num(g.numbers[i])}
+                  <small className="jb-direction">{row.direction}</small>
+                </span>
                 <span>{clock.format(new Date(row.entryTime))}</span>
                 <span>{row.status === "BREAKEVEN" ? "BE" : row.status}</span>
                 <b>{pnl(row.netPnl)}</b>

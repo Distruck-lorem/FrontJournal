@@ -5,6 +5,18 @@ type Row = Pick<
   "id" | "accountId" | "externalHash" | "netPnl" | "status"
 >;
 
+export function groupMarket(
+  entries: Pick<JournalTrade, "symbol" | "direction">[],
+) {
+  const first = entries[0];
+  if (!first || entries.some((t) => t.symbol !== first.symbol))
+    return "Multi Trade";
+  const side = entries.some((t) => t.direction !== first.direction)
+    ? "LONG + SHORT"
+    : first.direction;
+  return first.symbol + " · " + side;
+}
+
 function submission(t: Row) {
   const match = t.externalHash?.match(/^multi:([^:]+):(\d+)$/);
   return match

@@ -4,12 +4,51 @@ import {
   parseNetCents,
   resultTime,
   splitResults,
+  pasteAmounts,
   summarizeResults,
   MAX_NET_CENTS,
 } from "../multi-trade";
-import { centsSchema, isNetRecord, netFields } from "../net-trade-record";
+import {
+  batchFields,
+  resolveDirections,
+  centsSchema,
+  isNetRecord,
+  netFields,
+} from "../net-trade-record";
 
 describe("Multi Trade", () => {
+  it("keeps a mixed setup intact when pasting amounts or appending rows", () => {
+    const rows = pasteAmounts(
+      [
+        { direction: "LONG", time: "09:57", amount: "" },
+        { direction: "SHORT", time: "10:08", amount: "" },
+      ],
+      0,
+      ["-50", "+120", "-22"],
+    );
+    expect(rows.map((r) => r.direction)).toEqual(["LONG", "SHORT", "SHORT"]);
+    expect(rows.map((r) => r.time)).toEqual(["09:57", "10:08", ""]);
+    expect(summarizeResults(rows).total).toBe(48);
+  });
+  it("validates direction per entry while supporting the old shared field", () => {
+    const trade = { cents: 123, entryTime: "2026-12-28T14:30:00.000Z" };
+    const mixed = batchFields.results.parse([
+      { ...trade, direction: "LONG" },
+      { ...trade, direction: "SHORT" },
+    ]);
+    expect(resolveDirections(mixed)?.map((t) => t.direction)).toEqual([
+      "LONG",
+      "SHORT",
+    ]);
+    expect(
+      resolveDirections([trade, trade], "SHORT")?.map((t) => t.direction),
+    ).toEqual(["SHORT", "SHORT"]);
+    expect(resolveDirections([trade, trade])).toBeNull();
+    expect(
+      batchFields.results.safeParse([trade, { ...trade, direction: "invalid" }])
+        .success,
+    ).toBe(false);
+  });
   it("keeps both trades in analytics and the calendar at the same time", () => {
     const trades = [-5000, 12000].map((cents, i) => {
       const record = netFields(cents);

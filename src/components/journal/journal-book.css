@@ -366,6 +366,11 @@
   display: block;
   margin-top: 13px;
 }
+.jb-entries small.jb-direction {
+  margin: 0;
+  font-size: 10px;
+  color: var(--jb-muted);
+}
 .jb-notes {
   white-space: pre-wrap;
   min-height: 116px;

@@ -5,8 +5,11 @@ import { db, playbooks, trades, tradingAccounts } from "@/db";
 import { requireUser } from "@/lib/auth/server";
 import { classifyNySession } from "@/lib/futures-math";
 import { INSTRUMENT_SPECS } from "@/lib/futures-specs";
-import { MAX_MULTI_TRADES } from "@/lib/multi-trade";
-import { centsSchema, netFields } from "@/lib/net-trade-record";
+import {
+  batchFields,
+  resolveDirections,
+  netFields,
+} from "@/lib/net-trade-record";
 import { saveTaggedTrade } from "@/lib/save-tagged-trade";
 import { takeawaySchema } from "@/lib/takeaway-schema";
 
@@ -15,7 +18,7 @@ const schema = z.object({
   requestId: z.uuid(),
   accountId: z.uuid(),
   symbol: z.string().refine((s) => Object.hasOwn(INSTRUMENT_SPECS, s)),
-  direction: z.enum(["LONG", "SHORT"]),
+  ...batchFields,
   contracts: z.number().positive().lt(1e8).multipleOf(0.01),
   notes: z.string().max(20000),
   playbookId: z.uuid().nullable(),
@@ -24,15 +27,6 @@ const schema = z.object({
   setupGrade: z.enum(["A+", "A", "B", "C"]),
   emotionState: z.string().max(100),
   tagIds: z.array(z.string().max(512)).max(200),
-  results: z
-    .array(
-      z.object({
-        cents: centsSchema,
-        entryTime: z.iso.datetime(),
-      }),
-    )
-    .min(2)
-    .max(MAX_MULTI_TRADES),
 });
 
 export async function POST(request: Request) {
@@ -48,8 +42,21 @@ export async function POST(request: Request) {
       },
       { status: 400 },
     );
-  const { requestId, results, tagIds, playbookId, contracts, ...shared } =
-    parsed.data;
+  const {
+    requestId,
+    results: raw,
+    direction,
+    tagIds,
+    playbookId,
+    contracts,
+    ...shared
+  } = parsed.data;
+  const results = resolveDirections(raw, direction);
+  if (!results)
+    return NextResponse.json(
+      { error: "Pilih LONG atau SHORT untuk setiap trade." },
+      { status: 400 },
+    );
   const [account] = await db
     .select({ id: tradingAccounts.id })
     .from(tradingAccounts)
@@ -76,8 +83,9 @@ export async function POST(request: Request) {
       );
   }
 
-  const rows = results.map(({ cents, entryTime }, index) => ({
+  const rows = results.map(({ cents, entryTime, direction }, index) => ({
     ...shared,
+    direction,
     userId: user.id,
     playbookId,
     contracts: String(contracts),
@@ -107,7 +115,7 @@ export async function POST(request: Request) {
         t.externalHash === rows[i].externalHash &&
         t.accountId === account.id &&
         t.symbol === shared.symbol &&
-        t.direction === shared.direction &&
+        t.direction === rows[i].direction &&
         Number(t.contracts) === contracts &&
         t.entryTime.getTime() === rows[i].entryTime.getTime() &&
         Number(t.netPnl) === Number(rows[i].netPnl) &&

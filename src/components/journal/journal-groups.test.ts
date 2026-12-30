@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { groupTakeaways } from "@/lib/takeaways";
 import type { JournalTrade } from "@/types/journal";
-import { journalGroups, summarizeEntries } from "./journal-groups";
+import { groupMarket, journalGroups, summarizeEntries } from "./journal-groups";
 const a = {
   id: "a",
   accountId: "one",
@@ -17,6 +17,15 @@ const b = {
   netPnl: 120.35,
 };
 describe("Journal presentation", () => {
+  it("labels mixed entries without splitting the setup", () => {
+    const mixed = journalGroups([
+      { ...a, symbol: "MNQ", direction: "LONG" as const },
+      { ...b, symbol: "MNQ", direction: "SHORT" as const },
+    ]);
+    expect(mixed).toHaveLength(1);
+    expect(groupMarket(mixed[0].entries)).toBe("MNQ · LONG + SHORT");
+    expect(groupMarket([mixed[0].first])).toBe("MNQ · LONG");
+  });
   it("keeps both entries in submission order in a single spread", () => {
     const input = [b, a];
     const groups = journalGroups(input);

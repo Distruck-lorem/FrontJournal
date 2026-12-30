@@ -93,12 +93,19 @@ function TradeForm({
   const [multi, setMulti] = useState(netEdit);
   const [rows, setRows] = useState<ResultRow[]>(() =>
     netEdit
-      ? [{ amount: String(editingTrade.netPnl), time: "" }]
+      ? [
+          {
+            amount: String(editingTrade.netPnl),
+            time: "",
+            direction: editingTrade.direction,
+          },
+        ]
       : [
-          { amount: "", time: "" },
-          { amount: "", time: "" },
+          { amount: "", time: "", direction: seed?.direction ?? "LONG" },
+          { amount: "", time: "", direction: seed?.direction ?? "LONG" },
         ],
   );
+  const startedMulti = useRef(false);
   const summary = summarizeResults(rows);
   const requestId = useRef<string | null>(null);
   const createdAccounts = useRef(new Map<string, string>());
@@ -550,6 +557,7 @@ function TradeForm({
     }
 
     const results = rows.map((row, i) => ({
+      direction: row.direction,
       cents: summary.cents[i],
       entryTime: resultTime(row.time, parsedEntryDate, "ET")?.toISOString(),
     }));
@@ -611,7 +619,6 @@ function TradeForm({
         ...takeaway,
         accountId: resolvedAccountId,
         symbol,
-        direction,
         contracts: Number(sanitizePriceInput(contracts)) || 1,
         playbookId: playbookId || null,
         checkedRules,
@@ -627,6 +634,7 @@ function TradeForm({
               ...shared,
               entryTime: parsedEntryDate.toISOString(),
               netCents: results[0].cents,
+              direction: results[0].direction,
             }
           : {
               ...shared,
@@ -635,6 +643,7 @@ function TradeForm({
             }
         : {
             ...shared,
+            direction,
             entryPrice: parsedEntryNum,
             exitPrice: cleanExit !== "" ? Number(cleanExit) : null,
             stopLoss: resolvedSl.price,
@@ -750,6 +759,12 @@ function TradeForm({
               <TradeMode
                 multi={multi}
                 change={(next) => {
+                  if (next && !startedMulti.current) {
+                    setRows((prev) =>
+                      prev.map((row) => ({ ...row, direction })),
+                    );
+                    startedMulti.current = true;
+                  }
                   setMulti(next);
                   setError(null);
                 }}
@@ -905,7 +920,7 @@ function TradeForm({
             <div
               className={
                 multi
-                  ? "grid grid-cols-2 lg:grid-cols-4 gap-3"
+                  ? "grid grid-cols-1 sm:grid-cols-3 gap-3"
                   : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
               }
             >
@@ -974,35 +989,37 @@ function TradeForm({
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
-                  Arah Posisi
-                </label>
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full liquid-pill">
-                  <button
-                    type="button"
-                    onClick={() => setDirection("LONG")}
-                    className={`py-1.5 rounded-full text-xs font-bold font-mono transition cursor-pointer ${
-                      direction === "LONG"
-                        ? "bg-emerald-500 text-slate-950 shadow-sm"
-                        : "text-[var(--ink-secondary)]"
-                    }`}
-                  >
-                    LONG
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDirection("SHORT")}
-                    className={`py-1.5 rounded-full text-xs font-bold font-mono transition cursor-pointer ${
-                      direction === "SHORT"
-                        ? "bg-rose-500 text-white shadow-sm"
-                        : "text-[var(--ink-secondary)]"
-                    }`}
-                  >
-                    SHORT
-                  </button>
+              {!multi && (
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
+                    Arah Posisi
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full liquid-pill">
+                    <button
+                      type="button"
+                      onClick={() => setDirection("LONG")}
+                      className={`py-1.5 rounded-full text-xs font-bold font-mono transition cursor-pointer ${
+                        direction === "LONG"
+                          ? "bg-emerald-500 text-slate-950 shadow-sm"
+                          : "text-[var(--ink-secondary)]"
+                      }`}
+                    >
+                      LONG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDirection("SHORT")}
+                      className={`py-1.5 rounded-full text-xs font-bold font-mono transition cursor-pointer ${
+                        direction === "SHORT"
+                          ? "bg-rose-500 text-white shadow-sm"
+                          : "text-[var(--ink-secondary)]"
+                      }`}
+                    >
+                      SHORT
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">

@@ -1,8 +1,30 @@
+import type { TradeDirection } from "./futures-math";
 import { parseFlexibleTradeTime } from "./price-input";
 
 export const MAX_MULTI_TRADES = 20;
 export const MAX_NET_CENTS = 99_999_999_999_999;
-export type ResultRow = { amount: string; time: string };
+export type ResultRow = {
+  amount: string;
+  time: string;
+  direction: TradeDirection;
+};
+
+export function pasteAmounts(
+  rows: ResultRow[],
+  index: number,
+  amounts: string[],
+) {
+  const next = rows.slice();
+  for (const [i, amount] of amounts.entries()) {
+    const at = index + i;
+    next[at] = {
+      amount,
+      time: rows[at]?.time ?? "",
+      direction: rows[at]?.direction ?? next[at - 1].direction,
+    };
+  }
+  return next;
+}
 
 // Parse signed dollar amounts as integer cents. Never strip a minus sign or
 // silently round extra decimal places into a different broker result.
@@ -45,7 +67,7 @@ export function resultTime(
   return parseFlexibleTradeTime(time, base, zone);
 }
 
-export function summarizeResults(rows: ResultRow[]) {
+export function summarizeResults(rows: Pick<ResultRow, "amount" | "time">[]) {
   const cents = rows.map((row) => parseNetCents(row.amount));
   return {
     cents,

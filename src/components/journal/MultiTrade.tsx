@@ -4,6 +4,7 @@ import {
   MAX_MULTI_TRADES,
   resultTime,
   splitResults,
+  pasteAmounts,
   summarizeResults,
   type ResultRow,
 } from "@/lib/multi-trade";
@@ -76,13 +77,8 @@ export function MultiTrade({
       );
       return;
     }
-    const next = rows.slice();
-    amounts.forEach((amount, i) => {
-      const at = index + i;
-      next[at] = { amount, time: rows[at]?.time ?? "" };
-    });
     warn("");
-    setRows(next);
+    setRows(pasteAmounts(rows, index, amounts));
   }
   return (
     <section className={styles.results} aria-label="Hasil trade">
@@ -110,11 +106,12 @@ export function MultiTrade({
       </div>
       <div className={styles.head}>
         <span>#</span>
+        <span>Arah posisi</span>
         <span>P&L bersih ($)</span>
         {!editing && <span>Jam ET</span>}
         <span>Hasil</span>
       </div>
-      {rows.map(({ amount, time }, index) => {
+      {rows.map(({ amount, time, direction }, index) => {
         const value = summary.cents[index];
         const invalid = value == null && !!amount;
         const invalidTime = !!time && !resultTime(time, base, "ET");
@@ -123,6 +120,23 @@ export function MultiTrade({
             <span className={styles.index}>
               {String(index + 1).padStart(2, "0")}
             </span>
+            <div
+              className={styles.direction}
+              role="group"
+              aria-label={"Arah posisi trade " + (index + 1)}
+            >
+              {(["LONG", "SHORT"] as const).map((side) => (
+                <button
+                  key={side}
+                  type="button"
+                  aria-label={side + " trade " + (index + 1)}
+                  aria-pressed={side === direction}
+                  onClick={() => change(index, { direction: side })}
+                >
+                  {side}
+                </button>
+              ))}
+            </div>
             <div className={styles.amount}>
               <button
                 type="button"
@@ -211,7 +225,14 @@ export function MultiTrade({
               disabled={rows.length >= MAX_MULTI_TRADES}
               onClick={() => {
                 warn("");
-                setRows([...rows, { amount: "", time: "" }]);
+                setRows([
+                  ...rows,
+                  {
+                    amount: "",
+                    time: "",
+                    direction: rows[rows.length - 1].direction,
+                  },
+                ]);
               }}
             >
               <Plus size={14} /> Tambah trade

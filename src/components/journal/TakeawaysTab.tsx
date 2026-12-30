@@ -14,7 +14,7 @@ import type {
 } from "@/types/journal";
 import { groupTakeaways, takeawayText } from "@/lib/takeaways";
 import { formatUsd } from "./formatters";
-import { summarizeEntries } from "./journal-groups";
+import { summarizeEntries, groupMarket } from "./journal-groups";
 import styles from "./Takeaways.module.css";
 
 const day = new Intl.DateTimeFormat("id-ID", {
@@ -157,17 +157,8 @@ function TradeHistory({
   onEdit: (trade: JournalTrade) => void;
 }) {
   const history = summarizeEntries(group);
-  const {
-    entries,
-    numbers,
-    first,
-    net,
-    wins,
-    losses,
-    breakevens,
-    open,
-    isOpen,
-  } = history;
+  const { entries, numbers, net, wins, losses, breakevens, open, isOpen } =
+    history;
   const multi = entries.length > 1;
   const rows = entries.map((trade, index) => {
     const time = clock.format(new Date(trade.entryTime));
@@ -219,9 +210,6 @@ function TradeHistory({
     );
   });
   if (!multi) return rows;
-  const sameMarket = entries.every(
-    (t) => t.symbol === first.symbol && t.direction === first.direction,
-  );
   const start = clock.format(new Date(group[group.length - 1].entryTime));
   const end = clock.format(new Date(group[0].entryTime));
   const range = start === end ? start : start + "–" + end;
@@ -230,11 +218,7 @@ function TradeHistory({
     <details className={styles.history}>
       <summary>
         <span className={styles.market}>
-          <b>
-            {sameMarket
-              ? first.symbol + " · " + first.direction
-              : "Multi Trade"}
-          </b>
+          <b>{groupMarket(entries)}</b>
           <small>
             {range} ET · {entries.length} entry
           </small>
