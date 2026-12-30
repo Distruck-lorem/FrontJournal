@@ -2,6 +2,8 @@ import { ArrowDownRight, ArrowUpRight, Layers, Plus, X } from "lucide-react";
 import { useState } from "react";
 import {
   MAX_MULTI_TRADES,
+  blankResult,
+  parseContracts,
   resultTime,
   splitResults,
   pasteAmounts,
@@ -107,11 +109,12 @@ export function MultiTrade({
       <div className={styles.head}>
         <span>#</span>
         <span>Arah posisi</span>
+        <span>Kontrak</span>
         <span>P&L bersih ($)</span>
         {!editing && <span>Jam ET</span>}
         <span>Hasil</span>
       </div>
-      {rows.map(({ amount, time, direction }, index) => {
+      {rows.map(({ amount, time, direction, contracts }, index) => {
         const value = summary.cents[index];
         const invalid = value == null && !!amount;
         const invalidTime = !!time && !resultTime(time, base, "ET");
@@ -137,6 +140,21 @@ export function MultiTrade({
                 </button>
               ))}
             </div>
+            <label className={styles.contracts}>
+              <span>Kontrak</span>
+              <input
+                aria-label={"Kontrak trade " + (index + 1)}
+                type="text"
+                inputMode="decimal"
+                value={contracts}
+                required
+                aria-invalid={parseContracts(contracts) === null}
+                onFocus={(event) => event.target.select()}
+                onChange={(event) =>
+                  change(index, { contracts: event.target.value })
+                }
+              />
+            </label>
             <div className={styles.amount}>
               <button
                 type="button"
@@ -212,6 +230,11 @@ export function MultiTrade({
         );
       })}
       {warning && <p role="alert">{warning}</p>}
+      {rows.some((row) => parseContracts(row.contracts) === null) && (
+        <p role="alert">
+          Isi jumlah kontrak lebih dari nol, maksimal dua desimal.
+        </p>
+      )}
       {rows.some((row, i) => row.amount && summary.cents[i] == null) && (
         <p role="alert">
           Gunakan angka bertanda dengan maksimal dua desimal, misalnya −42.50.
@@ -225,14 +248,7 @@ export function MultiTrade({
               disabled={rows.length >= MAX_MULTI_TRADES}
               onClick={() => {
                 warn("");
-                setRows([
-                  ...rows,
-                  {
-                    amount: "",
-                    time: "",
-                    direction: rows[rows.length - 1].direction,
-                  },
-                ]);
+                setRows([...rows, blankResult(rows[rows.length - 1])]);
               }}
             >
               <Plus size={14} /> Tambah trade

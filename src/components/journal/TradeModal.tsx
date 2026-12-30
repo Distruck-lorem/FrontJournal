@@ -5,6 +5,8 @@ import { TakeawayField } from "./TakeawayField";
 import { useMemo, useRef, useState } from "react";
 import { MultiTrade, TradeMode } from "./MultiTrade";
 import {
+  blankResult,
+  parseContracts,
   resultTime,
   summarizeResults,
   type ResultRow,
@@ -91,20 +93,16 @@ function TradeForm({
   const seed = editingTrade ?? draftPrefill;
   const netEdit = editingTrade !== null && editingTrade.entryPrice === null;
   const [multi, setMulti] = useState(netEdit);
-  const [rows, setRows] = useState<ResultRow[]>(() =>
-    netEdit
-      ? [
-          {
-            amount: String(editingTrade.netPnl),
-            time: "",
-            direction: editingTrade.direction,
-          },
-        ]
-      : [
-          { amount: "", time: "", direction: seed?.direction ?? "LONG" },
-          { amount: "", time: "", direction: seed?.direction ?? "LONG" },
-        ],
+  const [direction, setDirection] = useState<TradeDirection>(
+    seed?.direction ?? "LONG",
   );
+  const [contracts, setContracts] = useState(String(seed?.contracts ?? 2));
+  const [rows, setRows] = useState<ResultRow[]>(() => {
+    const row = blankResult({ direction, contracts });
+    return netEdit
+      ? [{ ...row, amount: String(editingTrade.netPnl) }]
+      : [row, { ...row }];
+  });
   const startedMulti = useRef(false);
   const summary = summarizeResults(rows);
   const requestId = useRef<string | null>(null);
@@ -116,10 +114,6 @@ function TradeForm({
   const [symbol, setSymbol] = useState<FuturesSymbol>(
     (seed?.symbol || target?.defaultSymbol || "MNQ") as FuturesSymbol,
   );
-  const [direction, setDirection] = useState<TradeDirection>(
-    seed?.direction ?? "LONG",
-  );
-  const [contracts, setContracts] = useState(String(seed?.contracts ?? 2));
   const [entryPrice, setEntryPrice] = useState(String(seed?.entryPrice ?? ""));
   const [exitPrice, setExitPrice] = useState(
     String(editingTrade?.exitPrice ?? ""),
@@ -558,6 +552,7 @@ function TradeForm({
 
     const results = rows.map((row, i) => ({
       direction: row.direction,
+      contracts: parseContracts(row.contracts),
       cents: summary.cents[i],
       entryTime: resultTime(row.time, parsedEntryDate, "ET")?.toISOString(),
     }));
@@ -571,8 +566,13 @@ function TradeForm({
         );
         return;
       }
-      if (!/^\d{1,8}(\.\d{1,2})?$/.test(contracts) || Number(contracts) <= 0) {
-        setError("Jumlah kontrak per trade harus lebih dari nol.");
+      const invalidQty = results.findIndex((r) => r.contracts === null);
+      if (invalidQty !== -1) {
+        setError(
+          "Periksa kontrak trade " +
+            (invalidQty + 1) +
+            ". Isi angka positif dengan maksimal dua desimal.",
+        );
         return;
       }
     }
@@ -619,7 +619,6 @@ function TradeForm({
         ...takeaway,
         accountId: resolvedAccountId,
         symbol,
-        contracts: Number(sanitizePriceInput(contracts)) || 1,
         playbookId: playbookId || null,
         checkedRules,
         setupGrade,
@@ -635,6 +634,7 @@ function TradeForm({
               entryTime: parsedEntryDate.toISOString(),
               netCents: results[0].cents,
               direction: results[0].direction,
+              contracts: results[0].contracts,
             }
           : {
               ...shared,
@@ -644,6 +644,7 @@ function TradeForm({
         : {
             ...shared,
             direction,
+            contracts: Number(sanitizePriceInput(contracts)) || 1,
             entryPrice: parsedEntryNum,
             exitPrice: cleanExit !== "" ? Number(cleanExit) : null,
             stopLoss: resolvedSl.price,
@@ -761,7 +762,7 @@ function TradeForm({
                 change={(next) => {
                   if (next && !startedMulti.current) {
                     setRows((prev) =>
-                      prev.map((row) => ({ ...row, direction })),
+                      prev.map((row) => ({ ...row, direction, contracts })),
                     );
                     startedMulti.current = true;
                   }
@@ -920,7 +921,7 @@ function TradeForm({
             <div
               className={
                 multi
-                  ? "grid grid-cols-1 sm:grid-cols-3 gap-3"
+                  ? "grid grid-cols-1 sm:grid-cols-2 gap-3"
                   : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
               }
             >
@@ -1021,23 +1022,25 @@ function TradeForm({
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
-                  {multi ? "Kontrak per trade" : "Jumlah Kontrak"}
-                </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  required
-                  placeholder="Jumlah kontrak"
-                  value={contracts}
-                  onPaste={(e) => handleSmartPricePaste(e, setContracts)}
-                  onChange={(e) =>
-                    handleSmartPriceChange(e.target.value, setContracts)
-                  }
-                  className="liquid-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-mono placeholder:text-[var(--ink-muted)]"
-                />
-              </div>
+              {!multi && (
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
+                    Jumlah Kontrak
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    required
+                    placeholder="Jumlah kontrak"
+                    value={contracts}
+                    onPaste={(e) => handleSmartPricePaste(e, setContracts)}
+                    onChange={(e) =>
+                      handleSmartPriceChange(e.target.value, setContracts)
+                    }
+                    className="liquid-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-mono placeholder:text-[var(--ink-muted)]"
+                  />
+                </div>
+              )}
             </div>
 
             {!multi && (

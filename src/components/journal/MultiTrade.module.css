@@ -93,16 +93,19 @@
 .row,
 .head {
   display: grid;
-  grid-template-columns: 24px minmax(123px, 0.64fr) minmax(115px, 1fr) minmax(
-      70px,
-      0.5fr
-    ) 64px 30px;
+  grid-template-columns: 24px minmax(122px, 0.76fr) minmax(72px, 0.35fr) minmax(
+      112px,
+      1fr
+    ) minmax(70px, 0.52fr) 60px 30px;
   align-items: center;
   gap: 10px;
 }
 .row:not(:has(.clock)),
-.head:has(:last-child:nth-child(4)) {
-  grid-template-columns: 24px minmax(123px, 0.4fr) minmax(0, 1fr) 64px;
+.head:has(:last-child:nth-child(5)) {
+  grid-template-columns: 24px minmax(122px, 0.6fr) minmax(72px, 0.35fr) minmax(
+      112px,
+      1fr
+    ) 64px;
 }
 .head {
   margin-bottom: 6px;
@@ -115,6 +118,13 @@
   font: 12px monospace;
   color: var(--ink-muted);
 }
+.contracts {
+  min-width: 0;
+}
+.contracts span {
+  display: none;
+}
+.contracts input,
 .amount,
 .clock {
   display: flex;
@@ -126,16 +136,19 @@
   border: 1px solid var(--input-border);
   height: 42px;
 }
+.contracts input:focus-visible,
 .amount:focus-within,
 .clock:focus-visible {
   border-color: var(--ink-primary);
   outline: none;
 }
+.contracts input[aria-invalid="true"],
 .amount:has([aria-invalid="true"]),
 .clock[aria-invalid="true"] {
   border-style: dashed;
   border-color: var(--ink-primary);
 }
+.contracts input,
 .amount input,
 .clock {
   font: 14px monospace;
@@ -197,7 +210,7 @@
   color: var(--cta-solid-ink);
   background: var(--fj-action);
 }
-@media (max-width: 740px) {
+@media (max-width: 760px) {
   .results {
     padding: 12px;
   }
@@ -207,7 +220,7 @@
   }
   .row,
   .row:not(:has(.clock)) {
-    grid-template-columns: minmax(0, 1fr) 70px 30px;
+    grid-template-columns: minmax(0, 1fr) 78px 30px;
     gap: 6px;
     padding-top: 10px;
     border-top: 1px solid var(--glass-border);
@@ -216,9 +229,29 @@
     grid-column: 1;
     grid-row: 1;
   }
-  .status {
-    grid-column: 2;
+  .contracts {
     grid-row: 1;
+    grid-column: 2;
+    position: relative;
+  }
+  .contracts span {
+    display: block;
+    position: absolute;
+    top: 3px;
+    left: 0;
+    right: 0;
+    font-size: 10px;
+    text-align: center;
+    color: var(--ink-secondary);
+  }
+  .contracts input {
+    padding: 13px 4px 0;
+    text-align: center;
+  }
+  .status {
+    grid-column: 3;
+    grid-row: 2;
+    font-size: 10px;
     justify-content: center;
   }
   .index {
@@ -229,10 +262,10 @@
     grid-column: 1;
   }
   .row:not(:has(.clock)) .amount {
-    grid-column: 1/-1;
+    grid-column: 1/3;
   }
   .clock {
-    grid-column: 2/-1;
+    grid-column: 2;
     grid-row: 2;
     text-align: center;
   }

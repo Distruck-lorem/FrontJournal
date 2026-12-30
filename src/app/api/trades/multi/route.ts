@@ -5,11 +5,7 @@ import { db, playbooks, trades, tradingAccounts } from "@/db";
 import { requireUser } from "@/lib/auth/server";
 import { classifyNySession } from "@/lib/futures-math";
 import { INSTRUMENT_SPECS } from "@/lib/futures-specs";
-import {
-  batchFields,
-  resolveDirections,
-  netFields,
-} from "@/lib/net-trade-record";
+import { batchFields, resolveResults, netFields } from "@/lib/net-trade-record";
 import { saveTaggedTrade } from "@/lib/save-tagged-trade";
 import { takeawaySchema } from "@/lib/takeaway-schema";
 
@@ -19,7 +15,6 @@ const schema = z.object({
   accountId: z.uuid(),
   symbol: z.string().refine((s) => Object.hasOwn(INSTRUMENT_SPECS, s)),
   ...batchFields,
-  contracts: z.number().positive().lt(1e8).multipleOf(0.01),
   notes: z.string().max(20000),
   playbookId: z.uuid().nullable(),
   checkedRules: z.array(z.string().max(2000)).max(200),
@@ -51,10 +46,10 @@ export async function POST(request: Request) {
     contracts,
     ...shared
   } = parsed.data;
-  const results = resolveDirections(raw, direction);
+  const results = resolveResults(raw, { direction, contracts });
   if (!results)
     return NextResponse.json(
-      { error: "Pilih LONG atau SHORT untuk setiap trade." },
+      { error: "Isi arah posisi dan jumlah kontrak untuk setiap trade." },
       { status: 400 },
     );
   const [account] = await db
@@ -83,18 +78,20 @@ export async function POST(request: Request) {
       );
   }
 
-  const rows = results.map(({ cents, entryTime, direction }, index) => ({
-    ...shared,
-    direction,
-    userId: user.id,
-    playbookId,
-    contracts: String(contracts),
-    entryTime: new Date(entryTime),
-    nySession: classifyNySession(entryTime),
-    externalHash:
-      "multi:" + requestId + ":" + String(index + 1).padStart(2, "0"),
-    ...netFields(cents),
-  }));
+  const rows = results.map(
+    ({ cents, entryTime, direction, contracts }, index) => ({
+      ...shared,
+      direction,
+      userId: user.id,
+      playbookId,
+      contracts: String(contracts),
+      entryTime: new Date(entryTime),
+      nySession: classifyNySession(entryTime),
+      externalHash:
+        "multi:" + requestId + ":" + String(index + 1).padStart(2, "0"),
+      ...netFields(cents),
+    }),
+  );
 
   // Retries after a lost response reuse the same request ID. The unique index
   // also protects against concurrent submissions. Never insert a partial set.
@@ -116,7 +113,7 @@ export async function POST(request: Request) {
         t.accountId === account.id &&
         t.symbol === shared.symbol &&
         t.direction === rows[i].direction &&
-        Number(t.contracts) === contracts &&
+        Number(t.contracts) === results[i].contracts &&
         t.entryTime.getTime() === rows[i].entryTime.getTime() &&
         Number(t.netPnl) === Number(rows[i].netPnl) &&
         t.notes === shared.notes &&

@@ -291,7 +291,9 @@ function Spread({
               >
                 <span>
                   #{num(g.numbers[i])}
-                  <small className="jb-direction">{row.direction}</small>
+                  <small className="jb-direction">
+                    {row.direction} ×{row.contracts}
+                  </small>
                 </span>
                 <span>{clock.format(new Date(row.entryTime))}</span>
                 <span>{row.status === "BREAKEVEN" ? "BE" : row.status}</span>

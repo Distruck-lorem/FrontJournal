@@ -7,7 +7,22 @@ export type ResultRow = {
   amount: string;
   time: string;
   direction: TradeDirection;
+  contracts: string;
 };
+
+export function parseContracts(raw: string) {
+  const text = raw.trim().replace(",", ".");
+  if (!/^\d{1,8}(?:\.\d{1,2})?$/.test(text)) return null;
+  const contracts = Number(text);
+  return contracts > 0 ? contracts : null;
+}
+
+export function blankResult({
+  direction,
+  contracts,
+}: Pick<ResultRow, "direction" | "contracts">): ResultRow {
+  return { amount: "", time: "", direction, contracts };
+}
 
 export function pasteAmounts(
   rows: ResultRow[],
@@ -17,11 +32,7 @@ export function pasteAmounts(
   const next = rows.slice();
   for (const [i, amount] of amounts.entries()) {
     const at = index + i;
-    next[at] = {
-      amount,
-      time: rows[at]?.time ?? "",
-      direction: rows[at]?.direction ?? next[at - 1].direction,
-    };
+    next[at] = { ...(rows[at] ?? blankResult(next[at - 1])), amount };
   }
   return next;
 }

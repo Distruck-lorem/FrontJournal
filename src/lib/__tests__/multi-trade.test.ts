@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { computeAnalyticsSummary } from "../futures-math";
 import {
   parseNetCents,
+  parseContracts,
   resultTime,
   splitResults,
   pasteAmounts,
@@ -10,7 +11,7 @@ import {
 } from "../multi-trade";
 import {
   batchFields,
-  resolveDirections,
+  resolveResults,
   centsSchema,
   isNetRecord,
   netFields,
@@ -20,34 +21,64 @@ describe("Multi Trade", () => {
   it("keeps a mixed setup intact when pasting amounts or appending rows", () => {
     const rows = pasteAmounts(
       [
-        { direction: "LONG", time: "09:57", amount: "" },
-        { direction: "SHORT", time: "10:08", amount: "" },
+        { direction: "LONG", contracts: "2", time: "09:57", amount: "" },
+        { direction: "SHORT", contracts: "5", time: "10:08", amount: "" },
       ],
       0,
       ["-50", "+120", "-22"],
     );
     expect(rows.map((r) => r.direction)).toEqual(["LONG", "SHORT", "SHORT"]);
+    expect(rows.map((r) => r.contracts)).toEqual(["2", "5", "5"]);
     expect(rows.map((r) => r.time)).toEqual(["09:57", "10:08", ""]);
     expect(summarizeResults(rows).total).toBe(48);
   });
-  it("validates direction per entry while supporting the old shared field", () => {
+  it("keeps direction and size paired, with a fallback for legacy clients", () => {
     const trade = { cents: 123, entryTime: "2026-12-28T14:30:00.000Z" };
-    const mixed = batchFields.results.parse([
-      { ...trade, direction: "LONG" },
-      { ...trade, direction: "SHORT" },
-    ]);
-    expect(resolveDirections(mixed)?.map((t) => t.direction)).toEqual([
-      "LONG",
-      "SHORT",
-    ]);
+    const mixed = [
+      { ...trade, direction: "LONG", contracts: 2 },
+      { ...trade, direction: "SHORT", contracts: 5 },
+    ];
+    const parsed = batchFields.results.parse(mixed);
+    expect(resolveResults(parsed)).toEqual(mixed);
     expect(
-      resolveDirections([trade, trade], "SHORT")?.map((t) => t.direction),
-    ).toEqual(["SHORT", "SHORT"]);
-    expect(resolveDirections([trade, trade])).toBeNull();
+      resolveResults(parsed, { contracts: 3, direction: "SHORT" }),
+    ).toEqual(mixed);
+    expect(
+      resolveResults(
+        [
+          { ...trade, direction: "LONG" },
+          { ...trade, direction: "SHORT" },
+        ],
+        { contracts: 4 },
+      )?.map((r) => r.contracts),
+    ).toEqual([4, 4]);
+    expect(
+      resolveResults([trade, trade], { direction: "SHORT", contracts: 2 }),
+    ).toEqual(
+      [trade, trade].map((t) => ({ ...t, direction: "SHORT", contracts: 2 })),
+    );
+    expect(resolveResults([trade, trade], { direction: "LONG" })).toBeNull();
+    expect(resolveResults([trade, trade], { contracts: 2 })).toBeNull();
     expect(
       batchFields.results.safeParse([trade, { ...trade, direction: "invalid" }])
         .success,
     ).toBe(false);
+    for (const contracts of [0, -2, 1.111, 1e8]) {
+      expect(
+        batchFields.results.safeParse([trade, { ...trade, contracts }]).success,
+      ).toBe(false);
+    }
+  });
+  it("validates sizes without rounding, dropping minus signs or altering net P&L", () => {
+    for (const value of ["", "0", "-2", "2.123", "1e2", "100000000"])
+      expect(parseContracts(value)).toBeNull();
+    expect(parseContracts("0,25")).toBe(0.25);
+    expect(parseContracts("5")).toBe(5);
+    const rows = [
+      { amount: "-50", time: "", contracts: "2" },
+      { amount: "120", time: "", contracts: "5" },
+    ];
+    expect(summarizeResults(rows).total).toBe(70);
   });
   it("keeps both trades in analytics and the calendar at the same time", () => {
     const trades = [-5000, 12000].map((cents, i) => {
