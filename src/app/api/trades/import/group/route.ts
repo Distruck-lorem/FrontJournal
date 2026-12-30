@@ -1,6 +1,16 @@
-import { and, eq, inArray, isNull, like, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, ne, sql } from "drizzle-orm";
 import { TAKEAWAY_STAGE } from "@/lib/takeaways";
-import { db, trades, tradeScreenshots, tradingAccounts } from "@/db";
+import {
+  db,
+  trades,
+  tradeScreenshots,
+  tradingAccounts,
+  playbooks,
+  tags,
+  tradeTags,
+} from "@/db";
+import { planTagSelection } from "@/lib/trade-tags";
+import type { GroupReview } from "@/lib/import-group";
 import { requireUser } from "@/lib/auth/server";
 import {
   canGroupImport,
@@ -15,6 +25,83 @@ import {
 import { removeUnusedScreenshots } from "@/lib/remove-unused-screenshot";
 
 class Conflict extends Error {}
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function updateReview(
+  tx: Transaction,
+  userId: string,
+  ids: string[],
+  review: GroupReview,
+) {
+  const {
+    playbookId,
+    emotionState,
+    importantTakeaway,
+    takeawayNote,
+    addTags = [],
+    removeTags = [],
+  } = review;
+  if (playbookId) {
+    const [book] = await tx
+      .select({ id: playbooks.id })
+      .from(playbooks)
+      .where(and(eq(playbooks.id, playbookId), eq(playbooks.userId, userId)))
+      .for("key share");
+    if (!book)
+      throw new Conflict("Playbook tidak tersedia. Muat ulang jurnal.");
+  }
+  if (
+    [playbookId, emotionState, importantTakeaway, takeawayNote].some(
+      (value) => value !== undefined,
+    )
+  ) {
+    await tx
+      .update(trades)
+      .set({
+        playbookId,
+        emotionState,
+        importantTakeaway,
+        takeawayNote,
+        checkedRules:
+          playbookId === undefined
+            ? undefined
+            : sql`case when ${trades.playbookId} is distinct from ${playbookId}::uuid then '[]'::jsonb else ${trades.checkedRules} end`,
+      })
+      .where(and(eq(trades.userId, userId), inArray(trades.id, ids)));
+  }
+  if (!addTags.length && !removeTags.length) return;
+  const available = await tx.select().from(tags).where(eq(tags.userId, userId));
+  const plan = planTagSelection(available, addTags);
+  if (
+    !plan ||
+    !planTagSelection(available, removeTags) ||
+    removeTags.some((id) => plan.existing.includes(id))
+  )
+    throw new Conflict("Tag tidak tersedia. Muat ulang jurnal.");
+  const added = plan.missing.length
+    ? await tx
+        .insert(tags)
+        .values(plan.missing.map((t) => ({ ...t, userId })))
+        .returning({ id: tags.id })
+    : [];
+  if (removeTags.length)
+    await tx
+      .delete(tradeTags)
+      .where(
+        and(
+          inArray(tradeTags.tradeId, ids),
+          inArray(tradeTags.tagId, removeTags),
+        ),
+      );
+  const assign = plan.existing.concat(added.map((t) => t.id));
+  if (assign.length)
+    await tx
+      .insert(tradeTags)
+      .values(
+        ids.flatMap((tradeId) => assign.map((tagId) => ({ tradeId, tagId }))),
+      )
+      .onConflictDoNothing();
+}
 const error = (message: string, status = 400) =>
   Response.json({ error: message }, { status });
 
@@ -64,7 +151,8 @@ export async function POST(request: Request) {
   const removed: string[] = [];
   try {
     for (const [i, file] of files.entries()) {
-      const storageKey = `${user.id}/groups/${importGroupId}/${i}.${file.type.split("/")[1]}`;
+      const name = stages[i] === TAKEAWAY_STAGE ? crypto.randomUUID() : i;
+      const storageKey = `${user.id}/groups/${importGroupId}/${name}.${file.type.split("/")[1]}`;
       await uploadScreenshotObject(
         storageKey,
         new Uint8Array(await file.arrayBuffer()),
@@ -171,19 +259,27 @@ export async function POST(request: Request) {
               .update(trades)
               .set({ notes: notes || null })
               .where(target);
-          if (group.remove.length) {
+          if (group.review)
+            await updateReview(tx, user.id, group.ids, group.review);
+          for (const [takeaway, remove] of [
+            [false, group.remove],
+            [true, group.review?.removePhotos ?? []],
+          ] as const) {
+            if (!remove.length) continue;
             const deleted = await tx
               .delete(tradeScreenshots)
               .where(
                 and(
                   eq(tradeScreenshots.userId, user.id),
                   inArray(tradeScreenshots.tradeId, group.ids),
-                  ne(tradeScreenshots.stage, TAKEAWAY_STAGE),
-                  inArray(tradeScreenshots.id, group.remove),
+                  takeaway
+                    ? eq(tradeScreenshots.stage, TAKEAWAY_STAGE)
+                    : ne(tradeScreenshots.stage, TAKEAWAY_STAGE),
+                  inArray(tradeScreenshots.id, remove),
                 ),
               )
               .returning({ key: tradeScreenshots.storageKey });
-            if (deleted.length !== group.remove.length)
+            if (deleted.length !== remove.length)
               throw new Conflict(
                 "Screenshot berubah. Muat ulang jurnal sebelum mengedit.",
               );

@@ -11,6 +11,8 @@ export function TakeawayField({
   focus,
   photos,
   addPhotos,
+  mixedNote,
+  groupEdit,
 }: {
   enabled: boolean;
   toggle: (enabled: boolean) => void;
@@ -20,6 +22,8 @@ export function TakeawayField({
   focus?: boolean;
   photos: { id: string; url: string; remove: () => void }[];
   addPhotos: (files: FileList) => void;
+  mixedNote?: boolean;
+  groupEdit?: boolean;
 }) {
   const picker = useRef<HTMLInputElement>(null);
   return (
@@ -61,7 +65,11 @@ export function TakeawayField({
               value={note}
               onChange={(e) => change(e.target.value)}
             />
-            <small>Kosongkan untuk menggunakan catatan jurnal.</small>
+            <small>
+              {mixedNote
+                ? "Pelajaran tiap entry berbeda. Biarkan kosong untuk mempertahankannya atau ketik untuk mengganti semua."
+                : "Kosongkan untuk menggunakan catatan jurnal."}
+            </small>
           </label>
           <div className={styles.upload}>
             <strong>Foto khusus Takeaways</strong>
@@ -81,7 +89,10 @@ export function TakeawayField({
               <ImagePlus size={16} /> Tambah foto
             </button>
             <small>
-              Atau tekan Ctrl+V di kolom pelajaran. Maks. 4 MB per foto.
+              Atau tekan Ctrl+V di kolom pelajaran.{" "}
+              {groupEdit
+                ? "Total 4 MB termasuk screenshot chart."
+                : "Maks. 4 MB per foto."}{" "}
               Foto hanya tampil di Takeaways dan detail trade.
             </small>
             {photos.length > 0 && (

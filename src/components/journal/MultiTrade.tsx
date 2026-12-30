@@ -1,4 +1,11 @@
-import { ArrowDownRight, ArrowUpRight, Layers, Plus, X } from "lucide-react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  FileSpreadsheet,
+  Layers,
+  Plus,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import {
   MAX_MULTI_TRADES,
@@ -16,19 +23,34 @@ import styles from "./MultiTrade.module.css";
 
 export function TradeMode({
   multi,
+  csv,
+  openCsv,
   change,
 }: {
   multi: boolean;
+  csv: boolean;
+  openCsv: () => void;
   change: (active: boolean) => void;
 }) {
   return (
     <div className={styles.modes} role="group" aria-label="Mode pencatatan">
-      <button type="button" aria-pressed={!multi} onClick={() => change(false)}>
+      <button
+        type="button"
+        aria-pressed={!csv && !multi}
+        onClick={() => change(false)}
+      >
         Satu Trade
       </button>
-      <button type="button" aria-pressed={multi} onClick={() => change(true)}>
+      <button
+        type="button"
+        aria-pressed={!csv && multi}
+        onClick={() => change(true)}
+      >
         <Layers size={15} />
         Multi Trade
+      </button>
+      <button type="button" aria-pressed={csv} onClick={openCsv}>
+        <FileSpreadsheet size={15} /> Import CSV
       </button>
     </div>
   );

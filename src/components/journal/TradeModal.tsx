@@ -1,6 +1,8 @@
 "use client";
 
 import { TradeTagPicker } from "./TradeTagPicker";
+import { CsvImport } from "./ImportAccountsTab";
+import { emotions } from "@/lib/import-group";
 import { TakeawayField } from "./TakeawayField";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { photoUrl, splitAttachments, TAKEAWAY_STAGE } from "@/lib/takeaways";
@@ -54,6 +56,7 @@ import type {
 import { formatPoints, formatR, formatUsd } from "./formatters";
 
 interface TradeModalProps {
+  trades: JournalTrade[];
   open: boolean;
   onClose: () => void;
   onSaved: (accountId?: string) => Promise<void>;
@@ -75,6 +78,7 @@ export function TradeModal(props: TradeModalProps) {
   ) : null;
 }
 function TradeForm({
+  trades,
   onClose,
   onSaved,
   accounts,
@@ -85,6 +89,8 @@ function TradeForm({
   focusTakeaway,
   draftPrefill,
 }: TradeModalProps) {
+  const [csv, setCsv] = useState(false);
+  const [csvAccount, setCsvAccount] = useState(activeAccountId);
   const defaultAccId =
     activeAccountId !== "ALL" && accounts.some((a) => a.id === activeAccountId)
       ? activeAccountId
@@ -755,7 +761,7 @@ function TradeForm({
 
   return (
     <div
-      onPaste={handleModalPaste}
+      onPaste={csv ? undefined : handleModalPaste}
       className="fixed inset-0 z-50 bg-black/55 backdrop-blur-md flex items-end sm:items-center justify-center p-2 sm:p-4"
     >
       <div
@@ -766,14 +772,18 @@ function TradeForm({
         <div className="shrink-0 liquid-glass-deep! rounded-none! border-x-0! border-t-0! px-4 sm:px-7 py-4 sm:py-5 flex items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold tracking-[-0.02em] text-white">
-              {editingTrade
-                ? `Edit Transaksi ${editingTrade.symbol}`
-                : multi
-                  ? "Catat Multi Trade"
-                  : "Catat Transaksi Futures Baru"}
+              {csv
+                ? "Import CSV"
+                : editingTrade
+                  ? `Edit Transaksi ${editingTrade.symbol}`
+                  : multi
+                    ? "Catat Multi Trade"
+                    : "Catat Transaksi Futures Baru"}
             </h2>
             <p className="text-xs text-white/75 mt-0.5">
-              {multi ? (
+              {csv ? (
+                "Pilih akun dan periksa hasil impor sebelum menyimpan."
+              ) : multi ? (
                 netEdit ? (
                   "Perubahan hanya berlaku untuk trade ini."
                 ) : (
@@ -803,7 +813,43 @@ function TradeForm({
           </button>
         </div>
 
+        {!editingTrade && (
+          <fieldset
+            disabled={saving || !!saved}
+            className="shrink-0 min-w-0 px-4 pt-4 sm:px-7"
+          >
+            <TradeMode
+              multi={multi}
+              csv={csv}
+              openCsv={() => setCsv(true)}
+              change={(next) => {
+                setCsv(false);
+                if (next && !startedMulti.current) {
+                  setRows((prev) =>
+                    prev.map((row) => ({ ...row, direction, contracts })),
+                  );
+                  startedMulti.current = true;
+                }
+                setMulti(next);
+                setError(null);
+              }}
+            />
+          </fieldset>
+        )}
+        {!editingTrade && (
+          <div hidden={!csv} className="min-h-0 overflow-y-auto">
+            <CsvImport
+              embedded
+              accounts={accounts}
+              trades={trades}
+              selectedAccountId={csvAccount}
+              onAccount={setCsvAccount}
+              onRefresh={onSaved}
+            />
+          </div>
+        )}
         <form
+          style={csv ? { display: "none" } : undefined}
           onSubmit={handleSubmit}
           className="flex-1 overflow-y-auto flex flex-col"
         >
@@ -811,22 +857,6 @@ function TradeForm({
             disabled={saving || !!saved}
             className="min-w-0 px-4 py-5 sm:p-7 space-y-5 grow shrink-0"
           >
-            {!editingTrade && (
-              <TradeMode
-                multi={multi}
-                change={(next) => {
-                  if (next && !startedMulti.current) {
-                    setRows((prev) =>
-                      prev.map((row) => ({ ...row, direction, contracts })),
-                    );
-                    startedMulti.current = true;
-                  }
-                  setMulti(next);
-                  setError(null);
-                }}
-              />
-            )}
-
             {!multi && (
               <>
                 {/* Quick Paste Execution Row Slot */}
@@ -1456,11 +1486,11 @@ function TradeForm({
                     onChange={(e) => setEmotionState(e.target.value)}
                     className="liquid-input w-full px-3.5 py-2.5 rounded-2xl text-sm"
                   >
-                    <option value="Calm">Tenang & Objektif</option>
-                    <option value="Focused">Sangat Fokus (Flow)</option>
-                    <option value="Hesitant">Ragu-ragu / Takut</option>
-                    <option value="FOMO">FOMO / Mengejar Harga</option>
-                    <option value="Revenge">Emosi / Revenge</option>
+                    {Object.entries(emotions).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

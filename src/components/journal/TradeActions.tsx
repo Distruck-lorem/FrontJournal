@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { journalDuplicates, tradeSource } from "@/lib/trade-duplicates";
 import {
   Check,
   Edit3,
@@ -42,6 +44,9 @@ export function GroupTools({ rows, refresh }: Props) {
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const first = rows[0];
+  useEffect(() => {
+    if (mode === "split") dialog.current?.showModal();
+  }, [mode]);
   async function split() {
     if (busy) return;
     setBusy(true);
@@ -85,76 +90,80 @@ export function GroupTools({ rows, refresh }: Props) {
         onClick={() => {
           setError("");
           setMode("split");
-          dialog.current?.showModal();
         }}
       >
         <Ungroup size={14} />{" "}
         {rows.length > 1 ? "Pisahkan" : "Lepaskan dari grup lama"}
       </button>
-      {mode === "edit" && (
-        <ImportGroupDialog
-          mode="edit"
-          name={first.symbol}
-          accountId={first.accountId}
-          rows={rows}
-          close={() => setMode(null)}
-          saved={refresh}
-        />
-      )}
-      <dialog
-        className="ig-modal"
-        aria-label="Pisahkan Multi Trade"
-        ref={dialog}
-        onCancel={(e) => {
-          if (busy) e.preventDefault();
-          else setMode(null);
-        }}
-      >
-        <header>
-          <h3>Pisahkan {rows.length} entry?</h3>
-        </header>
-        <div className="ig-scroll">
-          <fieldset>
-            <p>
-              Semua entry di grup ini akan muncul sebagai catatan terpisah.
-              Alasan, screenshot, dan P&amp;L terakhir tetap tersimpan di tiap
-              entry.
-            </p>
-            <div className="ig-rows">
-              {rows.map((t) => (
-                <div key={t.id}>
-                  <span>{formatNyTime(t.entryTime)} ET</span>
-                  <b>
-                    {t.symbol} · {t.direction}
-                  </b>
-                  <strong>{formatUsd(t.netPnl, true)}</strong>
-                </div>
-              ))}
-            </div>
-            {error && <p role="alert">{error}</p>}
-          </fieldset>
-        </div>
-        <footer>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              dialog.current?.close();
-              setMode(null);
-            }}
-          >
-            Batal
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            className="liquid-cta"
-            onClick={split}
-          >
-            {busy ? "Memisahkan…" : "Pisahkan grup"}
-          </button>
-        </footer>
-      </dialog>
+      {mode &&
+        createPortal(
+          mode === "edit" ? (
+            <ImportGroupDialog
+              mode="edit"
+              name={first.symbol}
+              accountId={first.accountId}
+              rows={rows}
+              close={() => setMode(null)}
+              saved={refresh}
+            />
+          ) : (
+            <dialog
+              className="ig-modal"
+              aria-label="Pisahkan Multi Trade"
+              ref={dialog}
+              onCancel={(e) => {
+                if (busy) e.preventDefault();
+                else setMode(null);
+              }}
+            >
+              <header>
+                <h3>Pisahkan {rows.length} entry?</h3>
+              </header>
+              <div className="ig-scroll">
+                <fieldset>
+                  <p>
+                    Semua entry di grup ini akan muncul sebagai catatan
+                    terpisah. Alasan, screenshot, dan P&amp;L terakhir tetap
+                    tersimpan di tiap entry.
+                  </p>
+                  <div className="ig-rows">
+                    {rows.map((t) => (
+                      <div key={t.id}>
+                        <span>{formatNyTime(t.entryTime)} ET</span>
+                        <b>
+                          {t.symbol} · {t.direction}
+                        </b>
+                        <strong>{formatUsd(t.netPnl, true)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                  {error && <p role="alert">{error}</p>}
+                </fieldset>
+              </div>
+              <footer>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    dialog.current?.close();
+                    setMode(null);
+                  }}
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="liquid-cta"
+                  onClick={split}
+                >
+                  {busy ? "Memisahkan…" : "Pisahkan grup"}
+                </button>
+              </footer>
+            </dialog>
+          ),
+          document.querySelector(".fj-workspace") ?? document.body,
+        )}
     </div>
   );
 }
@@ -164,23 +173,34 @@ export function BulkTrades({
   accounts,
   refresh,
 }: Props & { accounts: JournalAccount[] }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"bulk" | "duplicates" | null>(null);
+  const matches = useMemo(() => journalDuplicates(rows), [rows]);
   return (
     <>
+      {!!matches.length && (
+        <button
+          type="button"
+          className="liquid-pill fj-filter-btn ig-alert"
+          onClick={() => setOpen("duplicates")}
+        >
+          Cek duplikat · {matches.length} pasang
+        </button>
+      )}
       <button
         type="button"
         className="liquid-pill fj-filter-btn ig-bulk-trigger"
         disabled={!rows.length}
-        onClick={() => setOpen(true)}
+        onClick={() => setOpen("bulk")}
       >
         <ListChecks size={15} /> Pilih banyak
       </button>
       {open && (
         <Selection
+          matches={open === "duplicates" ? matches : undefined}
           rows={rows}
           refresh={refresh}
           accounts={accounts}
-          close={() => setOpen(false)}
+          close={() => setOpen(null)}
         />
       )}
     </>
@@ -188,11 +208,16 @@ export function BulkTrades({
 }
 
 function Selection({
+  matches,
   rows,
   accounts,
   refresh,
   close,
-}: Props & { accounts: JournalAccount[]; close: () => void }) {
+}: Props & {
+  accounts: JournalAccount[];
+  close: () => void;
+  matches?: ReturnType<typeof journalDuplicates>;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [picked, setPicked] = useState<JournalTrade[]>([]);
   const [query, setQuery] = useState("");
@@ -260,7 +285,7 @@ function Selection({
     <dialog
       ref={dialog}
       className="ig-modal jb-index ig-bulk"
-      aria-label="Pilih banyak trade"
+      aria-label={matches ? "Cek duplikat" : "Pilih banyak trade"}
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) {
@@ -274,12 +299,16 @@ function Selection({
           <h3>
             {confirming
               ? "Hapus " + selected.length + " trade?"
-              : "Pilih banyak trade"}
+              : matches
+                ? "Kemungkinan duplikat"
+                : "Pilih banyak trade"}
           </h3>
           <small>
             {confirming
               ? affectedAccounts + " akun · Periksa pilihan sebelum menghapus."
-              : "Klik baris atau seret dari kotak centang untuk memilih rentang."}
+              : matches
+                ? "Pilih satu salinan yang ingin dihapus per pasangan. Biarkan kosong jika keduanya valid."
+                : "Klik baris atau seret dari kotak centang untuk memilih rentang."}
           </small>
         </div>
         <button
@@ -296,7 +325,7 @@ function Selection({
           Trade yang tercantum di bawah, termasuk catatan dan lampirannya, akan
           dihapus permanen. Entry lain tetap tersimpan.
         </p>
-      ) : (
+      ) : matches ? null : (
         <>
           <label className="jb-find">
             <Search size={16} />
@@ -335,51 +364,114 @@ function Selection({
           </div>
         </>
       )}
-      <div
-        key={mode === "confirm" ? "confirm" : "pick"}
-        className="jb-index-list ig-pick-list"
-        {...(confirming ? {} : drag)}
-      >
-        {!visible.length && !confirming && <p>Tidak ada trade yang cocok.</p>}
-        {(confirming ? selected : visible).map((t, i) => {
-          const checked = chosen.has(t.id);
-          const batch = tradeBatch(t);
-          return (
-            <button
-              type="button"
-              key={t.id}
-              className="jb-index-row"
-              data-pick={i}
-              aria-pressed={checked}
-              disabled={
-                confirming || (!checked && picked.length >= MAX_BULK_DELETE)
-              }
-              onClick={() =>
-                setPicked(
-                  checked
-                    ? picked.filter((row) => row.id !== t.id)
-                    : [...picked, t],
-                )
-              }
-            >
-              <span className="jb-check">{checked && <Check size={13} />}</span>
-              <time>{formatNyTime(t.entryTime).replace(", ", "\n")}</time>
-              <span>
-                <b>
-                  {t.symbol} · {t.direction} ×{t.contracts}
+      {matches && !confirming ? (
+        <div className="ig-compare">
+          {matches.map(({ a, b, reason, score }, i) => (
+            <section key={a.id}>
+              <strong>
+                {i + 1} · {a.symbol} · {names.get(a.accountId)}
+              </strong>
+              <small>
+                {score < 10 ? "Sangat mirip" : "Perlu ditinjau"} · {reason}
+              </small>
+              {[a, b].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={chosen.has(t.id)}
+                  disabled={
+                    !chosen.has(t.id) && picked.length >= MAX_BULK_DELETE
+                  }
+                  onClick={() => {
+                    const rest = picked.filter(
+                      (row) => row.id !== a.id && row.id !== b.id,
+                    );
+                    setPicked(chosen.has(t.id) ? rest : [...rest, t]);
+                  }}
+                >
+                  <span>
+                    <b>
+                      {tradeSource(t)} · {formatNyTime(t.entryTime)} ET
+                    </b>
+                    <small>
+                      {t.direction} ×{t.contracts}
+                      {t.entryPrice != null
+                        ? " · " + t.entryPrice + " → " + t.exitPrice
+                        : ""}
+                      {tradeBatch(t) ? " · Multi" : ""}
+                    </small>
+                    <small>
+                      {[
+                        t.notes && "Catatan",
+                        t.screenshots.length > 0 && "Foto",
+                        t.importantTakeaway && "Takeaway",
+                        t.playbookId && "Playbook",
+                        t.tagIds.length > 0 && "Tag",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  </span>
+                  <span>
+                    <b>{formatUsd(t.netPnl, true)}</b>
+                    <small>
+                      {chosen.has(t.id) ? "Akan dihapus" : "Pilih hapus"}
+                    </small>
+                  </span>
+                </button>
+              ))}
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div
+          key={mode === "confirm" ? "confirm" : "pick"}
+          className="jb-index-list ig-pick-list"
+          {...(confirming ? {} : drag)}
+        >
+          {!visible.length && !confirming && <p>Tidak ada trade yang cocok.</p>}
+          {(confirming ? selected : visible).map((t, i) => {
+            const checked = chosen.has(t.id);
+            const batch = tradeBatch(t);
+            return (
+              <button
+                type="button"
+                key={t.id}
+                className="jb-index-row"
+                data-pick={i}
+                aria-pressed={checked}
+                disabled={
+                  confirming || (!checked && picked.length >= MAX_BULK_DELETE)
+                }
+                onClick={() =>
+                  setPicked(
+                    checked
+                      ? picked.filter((row) => row.id !== t.id)
+                      : [...picked, t],
+                  )
+                }
+              >
+                <span className="jb-check">
+                  {checked && <Check size={13} />}
+                </span>
+                <time>{formatNyTime(t.entryTime).replace(", ", "\n")}</time>
+                <span>
+                  <b>
+                    {t.symbol} · {t.direction} ×{t.contracts}
+                  </b>
+                  <small>
+                    {batch ? "Multi #" + batch.order + " · " : ""}
+                    {names.get(t.accountId)}
+                  </small>
+                </span>
+                <b className={t.netPnl < 0 ? "jb-minus" : "jb-plus"}>
+                  {t.status === "OPEN" ? "OPEN" : formatUsd(t.netPnl, true)}
                 </b>
-                <small>
-                  {batch ? "Multi #" + batch.order + " · " : ""}
-                  {names.get(t.accountId)}
-                </small>
-              </span>
-              <b className={t.netPnl < 0 ? "jb-minus" : "jb-plus"}>
-                {t.status === "OPEN" ? "OPEN" : formatUsd(t.netPnl, true)}
-              </b>
-            </button>
-          );
-        })}
-      </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {error && confirming && (
         <p role="alert" className="ig-warning">
           {error}
@@ -411,7 +503,7 @@ function Selection({
           </>
         ) : (
           <>
-            {canMerge && (
+            {!matches && canMerge && (
               <button type="button" onClick={() => setMode("merge")}>
                 <Layers size={14} /> Gabungkan
               </button>

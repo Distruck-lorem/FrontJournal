@@ -2,6 +2,7 @@
 import { JournalBook, MultiSummary } from "./JournalBook";
 import { journalGroups, type JournalGroup } from "./journal-groups";
 import { BulkTrades } from "./TradeActions";
+import { GroupOptions } from "./GroupReviewFields";
 import { AccountPicker } from "./AccountPicker";
 import type { ScopeControl } from "@/lib/journal-scope";
 
@@ -86,7 +87,16 @@ function formatChapterDate(dateKey: string): string {
   }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
-export function TradesTab({
+export function TradesTab(props: TradesTabProps) {
+  return (
+    <GroupOptions.Provider
+      value={{ playbooks: props.playbooks, tags: props.tags }}
+    >
+      <TradesContent {...props} />
+    </GroupOptions.Provider>
+  );
+}
+function TradesContent({
   onRefresh,
   trades,
   accounts = [],
@@ -109,6 +119,7 @@ export function TradesTab({
     }
   });
   const [symbolFilter, setSymbolFilter] = useState("ALL");
+  const [perEntry, setPerEntry] = useState(false);
   const [sessionFilter, setSessionFilter] = useState("ALL");
   const [directionFilter, setDirectionFilter] = useState("ALL");
   const [search, setSearch] = useState("");
@@ -296,6 +307,30 @@ export function TradesTab({
       new Map(journalGroups(trades).map((group) => [group.key, group.entries])),
     [trades],
   );
+  const tableRows = useMemo(() => {
+    type Row =
+      | { heading: string; key: string }
+      | { first: JournalTrade; group?: JournalGroup };
+    if (!perEntry)
+      return groups.map((group) => ({ first: group.first, group })) as Row[];
+    const rows: Row[] = [];
+    for (const day of dailyChapters) {
+      const open = day.trades.filter((t) => t.status === "OPEN").length;
+      rows.push({
+        key: day.dateKey,
+        heading:
+          day.dateLabel +
+          " · " +
+          (day.trades.length - open) +
+          " trade" +
+          (open ? " · " + open + " open" : "") +
+          " · " +
+          formatUsd(day.netPnl, true),
+      });
+      for (const first of [...day.trades].reverse()) rows.push({ first });
+    }
+    return rows;
+  }, [perEntry, groups, dailyChapters]);
   const actions = {
     onPreviewTrade,
     onEditTrade,
@@ -484,6 +519,29 @@ export function TradesTab({
         )
       ) : (
         <>
+          <div className="ig-table-mode">
+            <div role="group" aria-label="Baris tabel">
+              <button
+                type="button"
+                aria-pressed={!perEntry}
+                onClick={() => setPerEntry(false)}
+              >
+                Per grup · {groups.length}
+              </button>
+              <button
+                type="button"
+                aria-pressed={perEntry}
+                onClick={() => setPerEntry(true)}
+              >
+                Per entry · {filtered.length}
+              </button>
+            </div>
+            <small>
+              {perEntry
+                ? "Ringkasan harian mengikuti waktu New York."
+                : "Satu Multi Trade tampil sebagai satu baris."}
+            </small>
+          </div>
           {/* Mobile Liquid Glass Trade Card List (Table Mode) */}
           <div className="md:hidden space-y-3">
             {filtered.length === 0 ? (
@@ -491,9 +549,15 @@ export function TradesTab({
                 Belum ada transaksi yang cocok dengan filter.
               </div>
             ) : (
-              groups.map((group) => {
-                const t = group.first;
-                if (group.count > 1)
+              tableRows.map((row) => {
+                if ("heading" in row)
+                  return (
+                    <div key={row.key} className="ig-day">
+                      {row.heading}
+                    </div>
+                  );
+                const { first: t, group } = row;
+                if (group && group.count > 1)
                   return (
                     <div className="liquid-glass" key={group.key}>
                       <MultiSummary
@@ -704,9 +768,17 @@ export function TradesTab({
                       </td>
                     </tr>
                   ) : (
-                    groups.map((group) => {
-                      const t = group.first;
-                      if (group.count > 1)
+                    tableRows.map((row) => {
+                      if ("heading" in row)
+                        return (
+                          <tr key={row.key}>
+                            <th scope="rowgroup" colSpan={9} className="ig-day">
+                              {row.heading}
+                            </th>
+                          </tr>
+                        );
+                      const { first: t, group } = row;
+                      if (group && group.count > 1)
                         return (
                           <tr key={group.key}>
                             <td colSpan={9}>

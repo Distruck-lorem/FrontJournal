@@ -4,7 +4,10 @@ import type { ParsedImportTrade } from "@/lib/csv-importers";
 import type { JournalTrade } from "@/types/journal";
 import { formatUsd, formatNyTime } from "./formatters";
 import { tradeBatch } from "@/lib/trade-batch";
-import { photoUrl } from "@/lib/takeaways";
+import { photoUrl, TAKEAWAY_STAGE } from "@/lib/takeaways";
+import type { GroupReview } from "@/lib/import-group";
+import { GroupReviewFields } from "./GroupReviewFields";
+import { TakeawayField } from "./TakeawayField";
 import "./import-group.css";
 
 type Props = {
@@ -24,6 +27,21 @@ export function ImportGroupDialog(props: Props) {
   const urls = useRef(new Set<string>());
   const editing = props.mode === "edit";
   const originals = editing ? props.rows : [];
+  const [review, setReview] = useState<GroupReview>({});
+  const allMarked = editing && originals.every((t) => t.importantTakeaway);
+  const someMarked = !allMarked && originals.some((t) => t.importantTakeaway);
+  const marked = review.importantTakeaway ?? allMarked;
+  const oldLesson = originals[0]?.takeawayNote ?? "";
+  const mixedLesson = originals.some(
+    (t) => (t.takeawayNote ?? "") !== oldLesson,
+  );
+  const lesson = mixedLesson ? "" : oldLesson;
+  const oldPhotos = originals.flatMap((t) => t.takeawayPhotos ?? []);
+  const uniquePhotos = [
+    ...new Map(
+      oldPhotos.map((p) => [p.storageKey.split("/").pop() ?? p.id, p]),
+    ).entries(),
+  ];
   const previous = originals[0]?.notes ?? "";
   const mixed = originals.some((t) => (t.notes ?? "") !== previous);
   const [notes, setNotes] = useState(mixed ? "" : previous);
@@ -39,6 +57,15 @@ export function ImportGroupDialog(props: Props) {
     { file: File; stage: string; url: string }[]
   >([]);
   const [busy, setBusy] = useState(false);
+  const charts = photos.filter((p) => p.stage !== TAKEAWAY_STAGE);
+  const pending = marked ? photos : charts;
+  const hasReview = Object.values(review).some((v) => v !== undefined);
+  function discard(url: string) {
+    URL.revokeObjectURL(url);
+    urls.current.delete(url);
+    setPhotos(photos.filter((p) => p.url !== url));
+    setError("");
+  }
   const [error, setError] = useState("");
   const { rows, accountId, close, saved } = props;
   useEffect(() => {
@@ -50,7 +77,7 @@ export function ImportGroupDialog(props: Props) {
       live.forEach((url) => URL.revokeObjectURL(url));
     };
   }, []);
-  function add(files: FileList) {
+  function add(files: FileList, targetStage = stage) {
     if (busy) return;
     const next = Array.from(files);
     if (
@@ -58,8 +85,8 @@ export function ImportGroupDialog(props: Props) {
     )
       return setError("Pilih gambar PNG, JPG, WebP atau GIF.");
     if (
-      photos.length + next.length > 12 ||
-      [...photos.map((p) => p.file), ...next].reduce(
+      pending.length + next.length > 12 ||
+      [...pending.map((p) => p.file), ...next].reduce(
         (sum, f) => sum + f.size,
         0,
       ) > 4194304
@@ -71,7 +98,7 @@ export function ImportGroupDialog(props: Props) {
       ...next.map((file) => {
         const url = URL.createObjectURL(file);
         urls.current.add(url);
-        return { file, stage, url };
+        return { file, stage: targetStage, url };
       }),
     ]);
   }
@@ -86,18 +113,28 @@ export function ImportGroupDialog(props: Props) {
         accountId,
         notes: editing && !changeNotes ? "" : notes,
         mode: props.mode,
-        stages: photos.map((p) => p.stage),
+        stages: pending.map((p) => p.stage),
         ...(props.mode === "new"
           ? { trades: props.rows }
           : { ids: props.rows.map((t) => t.id) }),
         ...(editing && {
           batch: tradeBatch(originals[0]),
+          review: {
+            ...review,
+            importantTakeaway:
+              marked &&
+              (review.takeawayNote !== undefined ||
+                review.removePhotos?.length ||
+                pending.length > charts.length)
+                ? true
+                : review.importantTakeaway,
+          },
           changeNotes,
           remove,
         }),
       }),
     );
-    for (const photo of photos) form.append("screenshot", photo.file);
+    for (const photo of pending) form.append("screenshot", photo.file);
     try {
       const response = await fetch("/api/trades/import/group", {
         method: "POST",
@@ -128,7 +165,12 @@ export function ImportGroupDialog(props: Props) {
       onPaste={(e) => {
         if (e.clipboardData.files.length) {
           e.preventDefault();
-          add(e.clipboardData.files);
+          add(
+            e.clipboardData.files,
+            (e.target as Element).closest("[data-takeaway]")
+              ? TAKEAWAY_STAGE
+              : stage,
+          );
         }
       }}
     >
@@ -196,6 +238,109 @@ export function ImportGroupDialog(props: Props) {
               onChange={(e) => setNotes(e.target.value)}
             />
           </label>
+          {editing && (
+            <>
+              <GroupReviewFields
+                rows={originals}
+                review={review}
+                change={setReview}
+                busy={busy}
+              />
+              {someMarked && (
+                <label>
+                  Status Important Takeaways
+                  <select
+                    className="liquid-input w-full"
+                    value={String(review.importantTakeaway)}
+                    onChange={(e) =>
+                      setReview({
+                        ...review,
+                        importantTakeaway:
+                          e.target.value === "undefined"
+                            ? undefined
+                            : e.target.value === "true",
+                        takeawayNote: undefined,
+                        removePhotos: undefined,
+                      })
+                    }
+                  >
+                    <option value="undefined">Pertahankan tiap entry</option>
+                    <option value="true">Aktifkan semua</option>
+                    <option value="false">Nonaktifkan semua</option>
+                  </select>
+                </label>
+              )}
+              {(!someMarked || review.importantTakeaway !== undefined) && (
+                <TakeawayField
+                  groupEdit
+                  shared
+                  mixedNote={mixedLesson}
+                  enabled={marked}
+                  toggle={(value) =>
+                    setReview({
+                      ...review,
+                      importantTakeaway:
+                        !someMarked && value === allMarked ? undefined : value,
+                      takeawayNote: undefined,
+                      removePhotos: undefined,
+                    })
+                  }
+                  note={
+                    review.takeawayNote === undefined
+                      ? lesson
+                      : (review.takeawayNote ?? "")
+                  }
+                  change={(value) =>
+                    setReview({
+                      ...review,
+                      takeawayNote:
+                        value === lesson ? undefined : value || null,
+                    })
+                  }
+                  addPhotos={(files) => add(files, TAKEAWAY_STAGE)}
+                  photos={[
+                    ...uniquePhotos
+                      .filter(([, p]) => !review.removePhotos?.includes(p.id))
+                      .map(([key, p]) => ({
+                        id: p.id,
+                        url: photoUrl(p),
+                        remove: () =>
+                          setReview({
+                            ...review,
+                            removePhotos: [
+                              ...(review.removePhotos ?? []),
+                              ...oldPhotos
+                                .filter(
+                                  (s) =>
+                                    (s.storageKey.split("/").pop() ?? s.id) ===
+                                    key,
+                                )
+                                .map((s) => s.id),
+                            ],
+                          }),
+                      })),
+                    ...photos
+                      .filter((p) => p.stage === TAKEAWAY_STAGE)
+                      .map((p) => ({
+                        id: p.url,
+                        url: p.url,
+                        remove: () => discard(p.url),
+                      })),
+                  ]}
+                />
+              )}
+              {marked && !!review.removePhotos?.length && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setReview({ ...review, removePhotos: undefined })
+                  }
+                >
+                  Batalkan penghapusan foto Takeaways
+                </button>
+              )}
+            </>
+          )}
           {existing.length > 0 && (
             <>
               <div className="ig-photos">
@@ -286,9 +431,9 @@ export function ImportGroupDialog(props: Props) {
           <small>
             Tempel gambar dengan Ctrl+V atau pilih file. Total maksimal 4 MB.
           </small>
-          {!!photos.length && (
+          {!!charts.length && (
             <div className="ig-thumbs">
-              {photos.map(({ stage, url }, i) => (
+              {charts.map(({ stage, url }, i) => (
                 <div key={url}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={url} alt={stage} />
@@ -296,12 +441,7 @@ export function ImportGroupDialog(props: Props) {
                   <button
                     type="button"
                     aria-label={"Hapus screenshot " + (i + 1)}
-                    onClick={() => {
-                      URL.revokeObjectURL(url);
-                      urls.current.delete(url);
-                      setPhotos(photos.filter((p) => p.url !== url));
-                      setError("");
-                    }}
+                    onClick={() => discard(url)}
                   >
                     <X size={14} />
                   </button>
@@ -328,7 +468,11 @@ export function ImportGroupDialog(props: Props) {
           type="button"
           disabled={
             busy ||
-            (editing && !changeNotes && !photos.length && !remove.length)
+            (editing &&
+              !hasReview &&
+              !changeNotes &&
+              !pending.length &&
+              !remove.length)
           }
           className="liquid-cta"
           onClick={submit}

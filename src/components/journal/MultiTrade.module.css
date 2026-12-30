@@ -8,7 +8,7 @@
 .modes {
   display: flex;
   padding: 4px;
-  width: min(100%, 340px);
+  width: min(100%, 465px);
   border-radius: 40px;
 }
 .modes button,
@@ -33,6 +33,15 @@
 }
 .modes button {
   flex: 1;
+  white-space: nowrap;
+}
+@media (max-width: 430px) {
+  .modes button {
+    font-size: 11px;
+  }
+  .modes button svg {
+    display: none;
+  }
 }
 .modes button:hover,
 .results button:hover:enabled {
@@ -93,19 +102,17 @@
 .row,
 .head {
   display: grid;
-  grid-template-columns: 24px minmax(122px, 0.76fr) minmax(72px, 0.35fr) minmax(
-      112px,
-      1fr
-    ) minmax(70px, 0.52fr) 60px 30px;
+  grid-template-columns:
+    24px minmax(122px, 0.76fr) minmax(72px, 0.35fr) minmax(112px, 1fr)
+    minmax(70px, 0.52fr) 60px 30px;
   align-items: center;
   gap: 10px;
 }
 .row:not(:has(.clock)),
 .head:has(:last-child:nth-child(5)) {
-  grid-template-columns: 24px minmax(122px, 0.6fr) minmax(72px, 0.35fr) minmax(
-      112px,
-      1fr
-    ) 64px;
+  grid-template-columns:
+    24px minmax(122px, 0.6fr) minmax(72px, 0.35fr) minmax(112px, 1fr)
+    64px;
 }
 .head {
   margin-bottom: 6px;

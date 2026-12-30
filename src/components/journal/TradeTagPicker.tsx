@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, Search, X } from "lucide-react";
+import { Check, Minus, Search, X } from "lucide-react";
 import type { JournalTag } from "@/types/journal";
 import { availableTags, tagCategories } from "@/lib/trade-tags";
 import styles from "./TradeTagPicker.module.css";
@@ -7,12 +7,19 @@ import styles from "./TradeTagPicker.module.css";
 type Props = {
   tags: JournalTag[];
   selected: string[];
+  partial?: string[];
   toggle: (id: string) => void;
   disabled: boolean;
 };
 
-export function TradeTagPicker({ tags, selected, toggle, disabled }: Props) {
-  const [category, select] = useState("confluence");
+export function TradeTagPicker({
+  tags,
+  selected,
+  toggle,
+  disabled,
+  partial,
+}: Props) {
+  const [category, select] = useState(partial ? "psychology" : "confluence");
   const [query, search] = useState("");
   const choices = useMemo(() => availableTags(tags), [tags]);
   const groups = new Map<string, string>(Object.entries(tagCategories));
@@ -51,9 +58,20 @@ export function TradeTagPicker({ tags, selected, toggle, disabled }: Props) {
           />
         </div>
         <small role="status">
-          {picked.length} dipilih · {choices.length} tag
+          {partial
+            ? picked.length +
+              " di semua entry · " +
+              partial.length +
+              " di sebagian entry"
+            : picked.length + " dipilih · " + choices.length + " tag"}
         </small>
       </div>
+      {!!partial?.length && (
+        <small>
+          Tanda − berarti tag hanya ada di sebagian entry. Klik untuk menerapkan
+          ke semua, klik lagi untuk melepas.
+        </small>
+      )}
       {picked.length > 0 && (
         <div role="group" aria-label="Tag terpilih" className={styles.chips}>
           {picked.map((t) => (
@@ -113,11 +131,17 @@ export function TradeTagPicker({ tags, selected, toggle, disabled }: Props) {
           <button
             key={t.id}
             type="button"
-            aria-pressed={active.has(t.id)}
+            aria-pressed={partial?.includes(t.id) ? "mixed" : active.has(t.id)}
             className="liquid-pill"
             onClick={() => toggle(t.id)}
           >
-            {active.has(t.id) ? <Check size={14} /> : <i aria-hidden="true" />}
+            {partial?.includes(t.id) ? (
+              <Minus size={14} />
+            ) : active.has(t.id) ? (
+              <Check size={14} />
+            ) : (
+              <i aria-hidden="true" />
+            )}
             {t.label}
             {searching && <span>{groups.get(t.category)}</span>}
           </button>

@@ -24,6 +24,104 @@
   font-size: 12px;
   color: var(--ink-secondary);
 }
+.ig-table-mode,
+.ig-table-mode > div,
+.ig-compare button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ig-table-mode {
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+.ig-table-mode > div {
+  padding: 4px;
+  gap: 3px;
+  background: var(--glass-bg-subtle);
+  border: 1px solid var(--glass-border);
+  border-radius: 24px;
+}
+.ig-table-mode button {
+  padding: 7px 13px;
+  border-radius: 20px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ig-table-mode button[aria-pressed="true"],
+.ig-day {
+  background: #81b6ff1a;
+  color: var(--jb-accent);
+}
+.ig-day {
+  padding: 12px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ig-detected,
+.ig-compare section {
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  padding: 14px;
+  font-size: 13px;
+}
+.ig-detected,
+.ig-alert,
+.ig-flag {
+  background: #f7bd5a0e;
+  color: light-dark(#875310, #f7cc94);
+  border-color: #da9d514f;
+}
+.ig-flag {
+  width: 100%;
+  font-size: 11px;
+}
+.ig-detected button {
+  cursor: pointer;
+  text-decoration: underline;
+  margin-top: 6px;
+}
+.ig-compare {
+  min-height: 0;
+  overflow: auto;
+  padding: 14px;
+  overscroll-behavior: contain;
+}
+.ig-compare section + section {
+  margin-top: 12px;
+}
+.ig-compare section > small {
+  margin: 4px 0 12px;
+}
+.ig-compare button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  margin-top: 5px;
+}
+.ig-compare button span:last-child {
+  margin-left: auto;
+  text-align: right;
+}
+.ig-compare button[aria-pressed="true"] {
+  background: #fa8b8712;
+  color: var(--pnl-neg);
+  border-color: #f6808059;
+}
+.ig-compare button[aria-pressed="true"] span:last-child small {
+  color: inherit;
+}
+.ig-compare button small {
+  font-size: 11px;
+}
+.ig-compare button span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .ig-modal,
 .ig-bar button {
   color: var(--ink-primary);
@@ -79,7 +177,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.ig-modal fieldset {
+.ig-modal .ig-scroll > fieldset {
   min-width: 0;
   padding: 18px 20px;
   display: grid;
@@ -91,6 +189,54 @@
   margin-top: 7px;
   resize: vertical;
   min-height: 78px;
+}
+.ig-review {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 12px;
+}
+.ig-review select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.ig-review label {
+  min-width: 0;
+}
+.ig-modal .ig-tag-picker {
+  min-width: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  padding: 12px;
+}
+.ig-tag-picker summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.ig-tag-picker[open] summary {
+  margin-bottom: 14px;
+}
+.ig-tag-picker button[aria-pressed="mixed"] {
+  border-style: dashed;
+  color: var(--jb-accent);
+}
+.ig-modal .ig-scroll > fieldset {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ig-modal .ig-tag-picker > summary {
+  display: list-item;
+  list-style: revert;
+  padding: 2px 0;
+  color: var(--jb-accent);
+}
+.ig-modal .ig-tag-picker [aria-pressed="mixed"] {
+  border: 1px dashed currentColor;
+}
+.ig-modal .ig-tag-picker fieldset {
+  padding-inline: 0;
+}
+.ig-modal .ig-tag-picker [role="group"] {
+  padding-inline: 0;
 }
 .ig-modal :is(select, textarea) {
   border-radius: 10px;
@@ -234,7 +380,7 @@
 .ig-group-tools .ig-modal header h3 {
   font-size: 16px;
 }
-.ig-group-tools .ig-modal header {
+.ig-modal header {
   flex-wrap: wrap;
 }
 .ig-group-tools .ig-modal header > div {
@@ -458,7 +604,7 @@
   }
   .ig-modal header,
   .ig-modal footer,
-  .ig-modal fieldset {
+  .ig-modal .ig-scroll > fieldset {
     padding: 13px;
   }
   .ig-rows > div {

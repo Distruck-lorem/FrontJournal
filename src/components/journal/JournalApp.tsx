@@ -1472,6 +1472,7 @@ function Workspace({
       />
 
       <TradeModal
+        trades={data.trades}
         open={tradeModalOpen}
         onClose={() => setTradeModalOpen(false)}
         onSaved={async (id) => {

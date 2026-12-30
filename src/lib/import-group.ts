@@ -1,6 +1,27 @@
 import { z } from "zod";
 import { MAX_MULTI_TRADES } from "./multi-trade";
 import { INSTRUMENT_SPECS } from "./futures-specs";
+import { takeawaySchema } from "./takeaway-schema";
+
+export const emotions = {
+  Calm: "Tenang & Objektif",
+  Focused: "Sangat Fokus (Flow)",
+  Hesitant: "Ragu-ragu / Takut",
+  FOMO: "FOMO / Mengejar Harga",
+  Revenge: "Emosi / Revenge",
+};
+export const groupReviewSchema = takeawaySchema
+  .extend({
+    playbookId: z.uuid().nullable().optional(),
+    emotionState: z
+      .enum(["Calm", "Focused", "Hesitant", "FOMO", "Revenge"])
+      .optional(),
+    addTags: z.array(z.string().max(512)).max(200).optional(),
+    removeTags: z.array(z.uuid()).max(200).optional(),
+    removePhotos: z.array(z.uuid()).max(2000).optional(),
+  })
+  .strict();
+export type GroupReview = z.infer<typeof groupReviewSchema>;
 
 const imported = /^(?:imp_[0-9a-f]{16}|fills_imp_[0-9a-f]{16}_\d+)$/;
 export function canGroupImport(row: {
@@ -61,15 +82,22 @@ export const importGroupSchema = z
       .object({
         ...common,
         mode: z.enum(["edit", "split"]),
+        review: groupReviewSchema.optional(),
+        stages: z
+          .array(z.enum(["ENTRY", "EXIT", "HTF_BIAS", "REVIEW", "TAKEAWAY"]))
+          .max(12),
         ids: z.array(z.uuid()).min(1).max(MAX_MULTI_TRADES),
         batch: z.object({ kind: z.enum(["csv", "manual"]), id: z.uuid() }),
         changeNotes: z.boolean(),
         remove: z.array(z.uuid()).max(2000),
       })
-      .refine(
-        (g) =>
-          g.mode === "edit" ||
-          (!g.changeNotes && !g.remove.length && !g.stages.length),
+      .refine((g) =>
+        g.mode === "edit"
+          ? g.review?.importantTakeaway === true ||
+            (!g.stages.includes("TAKEAWAY") &&
+              !g.review?.removePhotos?.length &&
+              g.review?.takeawayNote === undefined)
+          : !g.review && !g.changeNotes && !g.remove.length && !g.stages.length,
       ),
   ])
   .refine((group) => {
