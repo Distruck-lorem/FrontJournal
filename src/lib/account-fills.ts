@@ -5,14 +5,8 @@ import { classifyNySession, round2, round4 } from "./futures-math";
 import { easternWallTimeToDate } from "./quick-trade-paste";
 import type { JournalTrade } from "@/types/journal";
 
-export const fillZones = {
-  WIB: "Asia/Jakarta",
-  WITA: "Asia/Makassar",
-  WIT: "Asia/Jayapura",
-  ET: "America/New_York",
-  UTC: "UTC",
-};
-export type FillZone = keyof typeof fillZones;
+import type { FillZone } from "./journal-time";
+export { fillZones, type FillZone } from "./journal-time";
 
 const fields = [
   "time",

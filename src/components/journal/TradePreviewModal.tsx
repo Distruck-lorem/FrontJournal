@@ -22,6 +22,7 @@ import type {
   JournalTrade,
 } from "@/types/journal";
 import { formatNyTime, formatPoints, formatR, formatUsd } from "./formatters";
+import { useJournalTime } from "./JournalTime";
 import { TakeawayContent } from "./TakeawayPhotos";
 
 interface TradePreviewModalProps {
@@ -45,6 +46,7 @@ export function TradePreviewModal({
   onEdit,
   onDelete,
 }: TradePreviewModalProps) {
+  const { zone, formatTime } = useJournalTime();
   const [zoomedImg, setZoomedImg] = useState<{
     url: string;
     stage: string;
@@ -150,7 +152,9 @@ export function TradePreviewModal({
                 <Clock className="h-3.5 w-3.5 text-teal-300" />
                 <span>{localEntryStr} WIB</span>
                 <span>•</span>
-                <span>{formatNyTime(trade.entryTime)} ET</span>
+                <span>{formatTime(trade.entryTime)} {zone}
+                  {zone !== "ET" && <small className="block">{formatNyTime(trade.entryTime)} ET</small>}
+                </span>
                 {localExitStr && (
                   <>
                     <span>→</span>
@@ -207,7 +211,7 @@ export function TradePreviewModal({
                   </span>
                 </div>
                 <span className="font-mono text-[11px] opacity-85">
-                  Rilis {formatNyTime(newsMatch.event.eventTime)} ET
+                  Rilis {formatTime(newsMatch.event.eventTime)} {zone}
                 </span>
               </div>
             )}

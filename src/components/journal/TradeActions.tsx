@@ -15,7 +15,8 @@ import { MAX_BULK_DELETE, tradeBatch } from "@/lib/trade-batch";
 import { MAX_MULTI_TRADES } from "@/lib/multi-trade";
 import { canGroupImport } from "@/lib/import-group";
 import type { JournalAccount, JournalTrade } from "@/types/journal";
-import { formatUsd, formatNyTime } from "./formatters";
+import { useJournalTime } from "./JournalTime";
+import { formatUsd } from "./formatters";
 import { ImportGroupDialog } from "./ImportGroupDialog";
 import { MergeDuplicates, mergeCandidates } from "./MergeDuplicates";
 import { useDragSelection } from "./useDragSelection";
@@ -43,6 +44,7 @@ export function GroupTools({ rows, refresh }: Props) {
   const [mode, setMode] = useState<"edit" | "split" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const { formatTime, zone } = useJournalTime();
   const dialog = useRef<HTMLDialogElement>(null);
   const first = rows[0];
   useEffect(() => {
@@ -130,7 +132,9 @@ export function GroupTools({ rows, refresh }: Props) {
                   <div className="ig-rows">
                     {rows.map((t) => (
                       <div key={t.id}>
-                        <span>{formatNyTime(t.entryTime)} ET</span>
+                        <span>
+                          {formatTime(t.entryTime)} {zone}
+                        </span>
                         <b>
                           {t.symbol} · {t.direction}
                         </b>
@@ -249,6 +253,7 @@ function Selection({
   showMerge: () => void;
   matches?: ReturnType<typeof journalDuplicates>;
 }) {
+  const { formatTime, zone } = useJournalTime();
   const dialog = useRef<HTMLDialogElement>(null);
   const [picked, setPicked] = useState<JournalTrade[]>([]);
   const [query, setQuery] = useState("");
@@ -264,7 +269,7 @@ function Selection({
           t.symbol,
           t.direction,
           names.get(t.accountId),
-          formatNyTime(t.entryTime),
+          formatTime(t.entryTime),
           formatUsd(t.netPnl, true),
           t.notes,
         ]
@@ -430,7 +435,7 @@ function Selection({
                 >
                   <span>
                     <b>
-                      {tradeSource(t)} · {formatNyTime(t.entryTime)} ET
+                      {tradeSource(t)} · {formatTime(t.entryTime)} {zone}
                     </b>
                     <small>
                       {t.direction} ×{t.contracts}
@@ -493,7 +498,7 @@ function Selection({
                 <span className="jb-check">
                   {checked && <Check size={13} />}
                 </span>
-                <time>{formatNyTime(t.entryTime).replace(", ", "\n")}</time>
+                <time>{formatTime(t.entryTime).replace(", ", "\n")}</time>
                 <span>
                   <b>
                     {t.symbol} · {t.direction} ×{t.contracts}

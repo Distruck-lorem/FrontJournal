@@ -16,6 +16,8 @@ import {
 } from "@/lib/prop-hub";
 
 import { formatNyTime, formatUsd } from "./formatters";
+import { journalTime } from "@/lib/journal-time";
+import { useJournalTime } from "./JournalTime";
 import { fillZones, newFills, type FillZone } from "@/lib/account-fills";
 import { LiquidSelect } from "@/components/ui/LiquidSelect";
 import { ImportGroupDialog } from "./ImportGroupDialog";
@@ -93,7 +95,12 @@ export function CsvImport(
   }
   const [preset, setPreset] = useState<BrokerPreset>("AUTO");
   const [csvText, setCsvText] = useState("");
-  const [zone, setZone] = useState<FillZone>("WIB");
+  const report = useJournalTime();
+  const [sourceOverrides, setSourceOverrides] = useState<
+    Record<string, FillZone>
+  >({});
+  const zone =
+    sourceOverrides[targetAccountId] ?? report.sourceZone(targetAccountId);
   const [excluded, setExcluded] = useState<string[] | null>(null);
   const [grouping, setGrouping] = useState(false);
   const [customMap, setCustomMap] = useState<CustomColumnMapping>({
@@ -122,6 +129,19 @@ export function CsvImport(
   }, [csvText, preset, customMap, targetAccountId, activeAccounts, zone]);
 
   const isFills = parsedPreview?.detectedPreset === "ACCOUNT_FILLS";
+  const previewTime = journalTime(isFills ? zone : "ET");
+  const csvDays = useMemo(() => {
+    const days = new Map<string, { count: number; cents: number }>();
+    if (isFills)
+      for (const t of parsedPreview.trades) {
+        const key = previewTime.dateKey(t.entryTime);
+        const day = days.get(key) ?? { count: 0, cents: 0 };
+        day.count++;
+        day.cents += Math.round(t.netPnl * 100);
+        days.set(key, day);
+      }
+    return [...days].reverse();
+  }, [isFills, parsedPreview, previewTime]);
   const available = useMemo(() => {
     const items = parsedPreview?.trades ?? [];
     if (isFills) return newFills(items, props.trades, targetAccountId);
@@ -187,6 +207,8 @@ export function CsvImport(
         `Berhasil mengimpor ${data.importedCount} transaksi baru (${data.skippedDuplicateCount + duplicateCount} duplikat dilewati otomatis).`,
       );
       setCsvText("");
+      if (isFills && data.importedCount)
+        report.rememberSource(resolvedAccountId, zone);
       await onRefresh(resolvedAccountId);
     } catch (err) {
       setImportFeedback(
@@ -379,8 +401,8 @@ export function CsvImport(
                   <div>
                     <h3 className="text-sm font-semibold">Account Fills</h3>
                     <p className="text-xs text-[var(--ink-secondary)]">
-                      Pilih zona waktu platform. Pratinjau memakai waktu New
-                      York (ET).
+                      Pilih zona waktu yang dipakai platform saat ekspor.
+                      Tanggal di bawah mengikuti jam entry di CSV.
                     </p>
                   </div>
                   <select
@@ -388,7 +410,10 @@ export function CsvImport(
                     className="liquid-input rounded-xl text-xs px-3 py-2"
                     value={zone}
                     onChange={(event) => {
-                      setZone(event.target.value as FillZone);
+                      setSourceOverrides({
+                        ...sourceOverrides,
+                        [targetAccountId]: event.target.value as FillZone,
+                      });
                       setExcluded(null);
                     }}
                   >
@@ -399,6 +424,26 @@ export function CsvImport(
                     ))}
                   </select>
                 </div>
+                {csvDays.length > 0 && (
+                  <div className="space-y-2 text-xs">
+                    <p>Seluruh CSV · {zone} · termasuk trade yang sudah ada</p>
+                    <div className="flex gap-2 overflow-x-auto pb-1">
+                      {csvDays.map(([date, day]) => (
+                        <div
+                          key={date}
+                          className="liquid-glass-subtle shrink-0 rounded-xl! px-3 py-2"
+                        >
+                          <span className="text-[var(--ink-secondary)]">
+                            {date} · {day.count} trade
+                          </span>
+                          <strong className="block mt-1 tabular-nums">
+                            {formatUsd(day.cents / 100, true)}
+                          </strong>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {parsedPreview.errors.map((error) => (
                   <p
                     key={error}
@@ -412,7 +457,8 @@ export function CsvImport(
             )}
             {duplicateCount > 0 && (
               <p className="text-xs text-[var(--ink-secondary)]">
-                {duplicateCount} trade sudah tercatat atau berulang di file dan dilewati.
+                {duplicateCount} trade sudah tercatat atau berulang di file dan
+                dilewati.
               </p>
             )}
             {!!suspected.size && (
@@ -492,17 +538,24 @@ export function CsvImport(
                           {t.entryPrice} → {t.exitPrice}
                         </span>
                         <span className="text-[var(--ink-secondary)]">
-                          {formatNyTime(t.entryTime)}
-                          {t.exitTime && " → " + formatNyTime(t.exitTime)} ET
+                          {previewTime.formatTime(t.entryTime)}
+                          {t.exitTime &&
+                            " → " + previewTime.formatTime(t.exitTime)}{" "}
+                          {previewTime.zone}
+                          {previewTime.zone !== "ET" && (
+                            <small className="block">
+                              Entry {formatNyTime(t.entryTime)} ET
+                            </small>
+                          )}
                         </span>
                         {suspected.has(t.externalHash) && (
                           <small className="ig-flag">
                             {suspected.get(t.externalHash)!.reason} · Jurnal{" "}
                             {tradeSource(suspected.get(t.externalHash)!.b)} ·{" "}
-                            {formatNyTime(
+                            {previewTime.formatTime(
                               suspected.get(t.externalHash)!.b.entryTime,
                             )}{" "}
-                            ET ·{" "}
+                            {previewTime.zone} ·{" "}
                             {formatUsd(
                               suspected.get(t.externalHash)!.b.netPnl,
                               true,
@@ -544,6 +597,7 @@ export function CsvImport(
             {grouping && (
               <ImportGroupDialog
                 mode="new"
+                sourceTime={previewTime}
                 rows={selected}
                 accountId={targetAccountId}
                 name={
@@ -558,6 +612,7 @@ export function CsvImport(
                   setImportFeedback(
                     `${count} entry tersimpan dalam satu Multi Trade.`,
                   );
+                  if (isFills) report.rememberSource(targetAccountId, zone);
                   await onRefresh(targetAccountId);
                 }}
               />

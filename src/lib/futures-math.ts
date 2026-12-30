@@ -1,4 +1,4 @@
-import { getInstrumentSpec, normalizeFuturesSymbol, type FuturesSymbol } from "./futures-specs";
+import { getInstrumentSpec, type FuturesSymbol } from "./futures-specs";
 
 export type TradeDirection = "LONG" | "SHORT";
 export type TradeStatus = "OPEN" | "WIN" | "LOSS" | "BREAKEVEN";
@@ -385,7 +385,8 @@ export interface AnalyticsSummary {
 
 export function computeAnalyticsSummary(
   rawTrades: AnalyticsTradeItem[],
-  initialBalance = 50000
+  initialBalance = 50000,
+  reportDay: (date: Date) => string = nyDateKey
 ): AnalyticsSummary {
   const closedTrades = rawTrades
     .filter((t) => t.status !== "OPEN")
@@ -491,11 +492,11 @@ export function computeAnalyticsSummary(
     if (dd > maxDrawdown) maxDrawdown = dd;
 
     const dt = new Date(t.entryTime);
-    const nyDateStr = nyDay.format(dt);
+    const reportDate = reportDay(dt);
 
     equityCurve.push({
       index: idx + 1,
-      dateLabel: nyDateStr,
+      dateLabel: reportDate,
       equity: currentEquity,
       cumulativePnl: runningPnl,
       drawdown: -dd,
@@ -508,7 +509,7 @@ export function computeAnalyticsSummary(
     sStat.netPnl = round2(sStat.netPnl + pnl);
     sessionMap.set(sess, sStat);
 
-    const dayLabel = dayNames[dt.getDay()] ?? "Sen";
+    const dayLabel = dayNames[new Date(reportDate).getUTCDay()] ?? "Sen";
     if (dayMap.has(dayLabel)) {
       const dStat = dayMap.get(dayLabel)!;
       dStat.trades += 1;
@@ -516,9 +517,9 @@ export function computeAnalyticsSummary(
       dStat.netPnl = round2(dStat.netPnl + pnl);
     }
 
-    if (!dailyCalendar[nyDateStr]) {
-      dailyCalendar[nyDateStr] = {
-        date: nyDateStr,
+    if (!dailyCalendar[reportDate]) {
+      dailyCalendar[reportDate] = {
+        date: reportDate,
         netPnl: 0,
         trades: 0,
         wins: 0,
@@ -526,13 +527,13 @@ export function computeAnalyticsSummary(
         rTotal: 0,
       };
     }
-    dailyCalendar[nyDateStr].netPnl = round2(dailyCalendar[nyDateStr].netPnl + pnl);
-    dailyCalendar[nyDateStr].trades += 1;
-    if (pnl > 0 && t.status !== "BREAKEVEN") dailyCalendar[nyDateStr].wins += 1;
-    if (pnl < 0 && t.status !== "BREAKEVEN") dailyCalendar[nyDateStr].losses += 1;
+    dailyCalendar[reportDate].netPnl = round2(dailyCalendar[reportDate].netPnl + pnl);
+    dailyCalendar[reportDate].trades += 1;
+    if (pnl > 0 && t.status !== "BREAKEVEN") dailyCalendar[reportDate].wins += 1;
+    if (pnl < 0 && t.status !== "BREAKEVEN") dailyCalendar[reportDate].losses += 1;
     if (t.rMultiple != null) {
-      dailyCalendar[nyDateStr].rTotal = round2(
-        dailyCalendar[nyDateStr].rTotal + Number(t.rMultiple)
+      dailyCalendar[reportDate].rTotal = round2(
+        dailyCalendar[reportDate].rTotal + Number(t.rMultiple)
       );
     }
   });

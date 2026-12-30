@@ -1,4 +1,5 @@
 "use client";
+import { JournalZonePicker, useJournalTime } from "./JournalTime";
 import { AccountPicker } from "./AccountPicker";
 import type { ScopeControl } from "@/lib/journal-scope";
 
@@ -22,7 +23,7 @@ import {
   type AccountLifecycleStatus,
 } from "@/lib/prop-hub";
 import type { JournalAccount, JournalTrade } from "@/types/journal";
-import { formatNyTime, formatPoints, formatR, formatUsd } from "./formatters";
+import { formatPoints, formatR, formatUsd } from "./formatters";
 
 interface CalendarTabProps {
   scope: ScopeControl;
@@ -83,25 +84,7 @@ function statusBadgeClass(
   }
 }
 
-const nyDateFormatter = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/New_York",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-function toNyDate(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : nyDateFormatter.format(d);
-}
-
-function getTodayNyParts(): { dateStr: string; year: number; month: number } {
-  const dateStr = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+function getTodayParts(dateStr: string) {
   const [y, m] = dateStr.split("-").map(Number);
   return {
     dateStr,
@@ -139,13 +122,22 @@ export function CalendarTab({
   onSelectTrade,
   focusDate,
 }: CalendarTabProps) {
-  const todayNy = useMemo(() => getTodayNyParts(), []);
+  const { dateKey, zone, formatTime } = useJournalTime();
+  const today = getTodayParts(dateKey(new Date()));
+  const eventsByDay = useMemo(() => {
+    const map: Record<string, EconomicNewsItem[]> = {};
+    for (const event of Object.values(eventsByNyDate).flat()) {
+      const key = dateKey(event.eventTime);
+      (map[key] ??= []).push(event);
+    }
+    return map;
+  }, [dateKey, eventsByNyDate]);
   const detail = useRef<HTMLDivElement>(null);
   const [cursorDate, setCursorDate] = useState(() => {
     const [year, month] = (focusDate ?? "").split("-").map(Number);
     return year && month
       ? new Date(year, month - 1, 1)
-      : new Date(todayNy.year, todayNy.month, 1);
+      : new Date(today.year, today.month, 1);
   });
   const [selectedDateStr, setSelectedDateStr] = useState<string | null>(
     focusDate ?? null,
@@ -186,7 +178,7 @@ export function CalendarTab({
     return map;
   }, [accounts]);
 
-  // Per-day per-account breakdown (NY date)
+  // Per-day per-account breakdown (reporting date)
   const dayAccountMap = useMemo(() => {
     const map: Record<
       string,
@@ -194,7 +186,7 @@ export function CalendarTab({
     > = {};
     for (const t of filteredTrades) {
       if (t.status === "OPEN") continue;
-      const d = toNyDate(t.entryTime);
+      const d = dateKey(t.entryTime);
       if (!d) continue;
       map[d] ??= {};
       map[d][t.accountId] ??= { pnl: 0, trades: 0 };
@@ -203,7 +195,7 @@ export function CalendarTab({
       map[d][t.accountId].trades += 1;
     }
     return map;
-  }, [filteredTrades]);
+  }, [filteredTrades, dateKey]);
 
   const breachByDate = useMemo(() => {
     const map: Record<
@@ -213,18 +205,19 @@ export function CalendarTab({
     for (const [accountId, info] of Object.entries(breachInfoByAccount)) {
       if (!info.breached || !info.breachNyDate) continue;
       if (!accountMeta.has(accountId)) continue;
-      map[info.breachNyDate] ??= [];
-      map[info.breachNyDate].push({
+      const day = info.breachTradeTime ? dateKey(info.breachTradeTime) : info.breachNyDate;
+      map[day] ??= [];
+      map[day].push({
         accountId,
         reason: info.reason ?? "Breached",
       });
     }
     return map;
-  }, [breachInfoByAccount, accountMeta]);
+  }, [breachInfoByAccount, accountMeta, dateKey]);
 
   const year = cursorDate.getFullYear();
   const month = cursorDate.getMonth();
-  const isCurrentNyMonth = year === todayNy.year && month === todayNy.month;
+  const isCurrentMonth = year === today.year && month === today.month;
 
   const monthLabel = new Intl.DateTimeFormat("id-ID", {
     month: "long",
@@ -336,9 +329,9 @@ export function CalendarTab({
   const selectedDayTrades = useMemo(() => {
     if (!selectedDateStr) return [];
     return filteredTrades.filter(
-      (t) => toNyDate(t.entryTime) === selectedDateStr,
+      (t) => dateKey(t.entryTime) === selectedDateStr,
     );
-  }, [selectedDateStr, filteredTrades]);
+  }, [selectedDateStr, filteredTrades, dateKey]);
 
   const selectedDayAccounts = useMemo(() => {
     if (!selectedDateStr) return [];
@@ -398,11 +391,11 @@ export function CalendarTab({
             <button
               type="button"
               onClick={() => {
-                setCursorDate(new Date(todayNy.year, todayNy.month, 1));
-                setSelectedDateStr(todayNy.dateStr);
+                setCursorDate(new Date(today.year, today.month, 1));
+                setSelectedDateStr(today.dateStr);
               }}
               className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition cursor-pointer ${
-                isCurrentNyMonth
+                isCurrentMonth
                   ? "liquid-pill text-[var(--accent-primary)]"
                   : "liquid-cta"
               }`}
@@ -442,6 +435,7 @@ export function CalendarTab({
         {/* Overall Account Filter + Account Legend */}
         <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
           <AccountPicker scope={scope} label="Filter akun kalender" className="w-full sm:w-64 shrink-0" />
+          <JournalZonePicker />
           {accounts.length > 1 && (
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {accounts.filter(acc => !scope.hiddenIds.has(acc.id)).map((acc) => {
@@ -632,8 +626,8 @@ export function CalendarTab({
 
                       const stat = dailyCalendar[cell.dateStr];
                       const isSelected = selectedDateStr === cell.dateStr;
-                      const isTodayNy = cell.dateStr === todayNy.dateStr;
-                      const dayNews = eventsByNyDate[cell.dateStr] ?? [];
+                      const isTodayNy = cell.dateStr === today.dateStr;
+                      const dayNews = eventsByDay[cell.dateStr] ?? [];
                       const dayBreaches = breachByDate[cell.dateStr] ?? [];
                       const dayAccountIds = Object.keys(
                         dayAccountMap[cell.dateStr] ?? {},
@@ -900,17 +894,17 @@ export function CalendarTab({
           </h3>
           <p className="text-xs text-[var(--ink-secondary)] mt-1">
             Klik salah satu tanggal di kalender untuk memeriksa rincian
-            eksekusi, news USD, & screenshot chart (waktu bursa NY).
+            eksekusi, news USD, & screenshot chart (waktu {zone}).
           </p>
 
           {selectedDateStr &&
-            eventsByNyDate[selectedDateStr] &&
-            eventsByNyDate[selectedDateStr].length > 0 && (
+            eventsByDay[selectedDateStr] &&
+            eventsByDay[selectedDateStr].length > 0 && (
               <div className="mt-4 p-3.5 rounded-2xl liquid-glass-subtle space-y-2">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-rose-400">
                   Jadwal USD News Hari Ini
                 </div>
-                {eventsByNyDate[selectedDateStr].map((ev) => (
+                {eventsByDay[selectedDateStr].map((ev) => (
                   <div
                     key={ev.id}
                     className="flex items-center justify-between gap-2 text-xs"
@@ -926,7 +920,7 @@ export function CalendarTab({
                       </span>
                     </div>
                     <span className="text-[10px] font-mono text-[var(--ink-muted)] shrink-0">
-                      {formatNyTime(ev.eventTime).split(", ")[1] || ""} ET
+                      {formatTime(ev.eventTime).split(", ")[1] || ""} {zone}
                     </span>
                   </div>
                 ))}
@@ -1047,7 +1041,7 @@ export function CalendarTab({
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-xs text-[var(--ink-secondary)] mt-2 font-mono tabular-nums">
-                    <span>{formatNyTime(t.entryTime)} ET</span>
+                    <span>{formatTime(t.entryTime)} {zone}</span>
                     <span>
                       {t.entryPrice === null ? "P&L manual" : <>{formatPoints(t.pointsCaptured)} • {formatR(t.rMultiple)}</>}
                     </span>

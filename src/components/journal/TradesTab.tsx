@@ -3,6 +3,7 @@ import { JournalBook, MultiSummary } from "./JournalBook";
 import { journalGroups, type JournalGroup } from "./journal-groups";
 import { BulkTrades } from "./TradeActions";
 import { GroupOptions } from "./GroupReviewFields";
+import { JournalZonePicker, useJournalTime } from "./JournalTime";
 import { AccountPicker } from "./AccountPicker";
 import type { ScopeControl } from "@/lib/journal-scope";
 
@@ -29,7 +30,7 @@ import type {
   JournalTag,
   JournalTrade,
 } from "@/types/journal";
-import { formatNyTime, formatPoints, formatR, formatUsd } from "./formatters";
+import { formatPoints, formatR, formatUsd } from "./formatters";
 import { LiquidSelect } from "@/components/ui/LiquidSelect";
 
 interface TradesTabProps {
@@ -62,18 +63,6 @@ function prices(trade: JournalTrade) {
 }
 
 const VIEW_MODE_STORAGE_KEY = "fj-trades-view";
-
-const nyDateKeyFormatter = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/New_York",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-function toNyDateKey(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "Unknown" : nyDateKeyFormatter.format(d);
-}
 
 function formatChapterDate(dateKey: string): string {
   const [y, m, d] = dateKey.split("-").map(Number);
@@ -109,6 +98,7 @@ function TradesContent({
   onEditTrade,
   onDeleteTrade,
 }: TradesTabProps) {
+  const { dateKey, formatTime, zone } = useJournalTime();
   const [viewMode, setViewMode] = useState<TradesViewMode>(() => {
     try {
       return localStorage.getItem(VIEW_MODE_STORAGE_KEY) === "TABLE"
@@ -181,11 +171,11 @@ function TradesContent({
     accountMap,
   ]);
 
-  // Group trades chronologically by NY date for the Book chapters (newest day first, entries ordered chronologically within the day)
+  // Group trades chronologically by reporting date for the Book chapters (newest day first, entries ordered chronologically within the day)
   const dailyChapters = useMemo(() => {
     const groups = new Map<string, JournalTrade[]>();
     for (const t of filtered) {
-      const key = toNyDateKey(t.entryTime);
+      const key = dateKey(t.entryTime);
       const arr = groups.get(key) ?? [];
       arr.push(t);
       groups.set(key, arr);
@@ -228,7 +218,7 @@ function TradesContent({
         rSum: rCount > 0 ? Math.round(rSum * 100) / 100 : null,
       };
     });
-  }, [filtered]);
+  }, [filtered, dateKey]);
 
   const filteredSummary = useMemo(() => {
     let netPnl = 0;
@@ -294,14 +284,14 @@ function TradesContent({
     return groups
       .map((group) => ({
         group,
-        chapter: byDay.get(toNyDateKey(group.first.entryTime))!,
+        chapter: byDay.get(dateKey(group.first.entryTime))!,
       }))
       .sort(
         (a, b) =>
           Date.parse(b.group.first.entryTime) -
           Date.parse(a.group.first.entryTime),
       );
-  }, [dailyChapters, groups]);
+  }, [dailyChapters, groups, dateKey]);
   const allGroups = useMemo(
     () =>
       new Map(journalGroups(trades).map((group) => [group.key, group.entries])),
@@ -356,6 +346,7 @@ function TradesContent({
             />
           </div>
 
+          <JournalZonePicker />
           <button
             type="button"
             onClick={() => onVideo(filtered)}
@@ -538,7 +529,7 @@ function TradesContent({
             </div>
             <small>
               {perEntry
-                ? "Ringkasan harian mengikuti waktu New York."
+                ? "Ringkasan harian mengikuti " + zone + "."
                 : "Satu Multi Trade tampil sebagai satu baris."}
             </small>
           </div>
@@ -642,7 +633,7 @@ function TradesContent({
                     {/* Meta Row: Time, Prices, Points, R */}
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[var(--ink-secondary)]">
                       <span>
-                        {formatNyTime(t.entryTime)} •{" "}
+                        {formatTime(t.entryTime)} •{" "}
                         {t.nySession.replace("_", " ")}
                       </span>
                       <span className="font-semibold">
@@ -744,7 +735,7 @@ function TradesContent({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[var(--glass-border-subtle)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)] bg-[var(--glass-bg-subtle)]">
-                    <th className="py-4 px-5 font-semibold">Waktu (NY ET)</th>
+                    <th className="py-4 px-5 font-semibold">Waktu ({zone})</th>
                     <th className="py-4 px-4 font-semibold">Kontrak</th>
                     <th className="py-4 px-4 font-semibold">Entry → Exit</th>
                     <th className="py-4 px-4 font-semibold">Points</th>
@@ -799,7 +790,7 @@ function TradesContent({
                         >
                           <td className="py-4 px-5 font-mono tabular-nums text-[var(--ink-primary)] whitespace-nowrap">
                             <div className="font-semibold">
-                              {formatNyTime(t.entryTime)}
+                              {formatTime(t.entryTime)}
                             </div>
                             <div className="text-[10px] text-[var(--ink-muted)] mt-0.5 flex flex-wrap items-center gap-1.5">
                               <span>{t.nySession.replace("_", " ")}</span>

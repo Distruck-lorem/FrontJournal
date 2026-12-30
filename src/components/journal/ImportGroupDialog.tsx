@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Layers, X } from "lucide-react";
 import type { ParsedImportTrade } from "@/lib/csv-importers";
 import type { JournalTrade } from "@/types/journal";
-import { formatUsd, formatNyTime } from "./formatters";
+import { useJournalTime } from "./JournalTime";
+import { formatUsd } from "./formatters";
 import { tradeBatch } from "@/lib/trade-batch";
 import { photoUrl, TAKEAWAY_STAGE } from "@/lib/takeaways";
 import type { GroupReview } from "@/lib/import-group";
@@ -18,13 +19,20 @@ type Props = {
 } & (
   | { mode: "existing"; rows: JournalTrade[] }
   | { mode: "edit"; rows: JournalTrade[] }
-  | { mode: "new"; rows: ParsedImportTrade[] }
+  | {
+      mode: "new";
+      rows: ParsedImportTrade[];
+      sourceTime?: { zone: string; formatTime: (iso: string) => string };
+    }
 );
 
 export function ImportGroupDialog(props: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const urls = useRef(new Set<string>());
+  const report = useJournalTime();
+  const { zone, formatTime } =
+    props.mode === "new" && props.sourceTime ? props.sourceTime : report;
   const editing = props.mode === "edit";
   const originals = editing ? props.rows : [];
   const [review, setReview] = useState<GroupReview>({});
@@ -203,7 +211,9 @@ export function ImportGroupDialog(props: Props) {
           <div className="ig-rows">
             {rows.map((t) => (
               <div key={t.externalHash}>
-                <span>{formatNyTime(t.entryTime)} ET</span>
+                <span>
+                  {formatTime(t.entryTime)} {zone}
+                </span>
                 <b>
                   {t.symbol} · {t.direction} ×{t.contracts}
                 </b>

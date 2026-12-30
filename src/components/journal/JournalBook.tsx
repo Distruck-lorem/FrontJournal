@@ -20,7 +20,8 @@ import { GroupTools } from "./TradeActions";
 import { canGroupImport } from "@/lib/import-group";
 import { MAX_MULTI_TRADES } from "@/lib/multi-trade";
 import type { TradeNewsMatch } from "@/lib/economic-news";
-import { formatNyTime, formatPoints, formatR, formatUsd } from "./formatters";
+import { useJournalTime } from "./JournalTime";
+import { formatPoints, formatR, formatUsd } from "./formatters";
 import { groupMarket, type JournalGroup } from "./journal-groups";
 import "./journal-book.css";
 
@@ -42,11 +43,6 @@ type Chapter = {
   trades: JournalTrade[];
 };
 type Page = { group: JournalGroup; chapter: Chapter };
-const clock = new Intl.DateTimeFormat("en-GB", {
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "America/New_York",
-});
 const num = (n: number) => String(n).padStart(2, "0");
 const pnl = (n: number) => (
   <span className={n < 0 ? "jb-minus" : "jb-plus"}>{formatUsd(n, true)}</span>
@@ -59,6 +55,7 @@ function Tools({
   trade: JournalTrade;
   actions: Actions;
 }) {
+  const { formatTime } = useJournalTime();
   return (
     <div className="jb-tools">
       <button
@@ -87,7 +84,7 @@ function Tools({
               "Hapus hanya entry " +
                 t.symbol +
                 " " +
-                formatNyTime(t.entryTime) +
+                formatTime(t.entryTime) +
                 " (" +
                 formatUsd(t.netPnl, true) +
                 ") dari jurnal?",
@@ -111,10 +108,11 @@ export function MultiSummary({
   actions: Actions;
   badge: ReactNode;
 }) {
+  const { formatTime, clock, zone } = useJournalTime();
   return (
     <details className="jb-summary">
       <summary>
-        <span>{formatNyTime(g.first.entryTime)}</span>
+        <span>{formatTime(g.first.entryTime)}</span>
         <strong>{groupMarket(g.entries)}</strong>
         {badge}
         <span className="jb-batch">Multi · {g.label}</span>
@@ -128,8 +126,8 @@ export function MultiSummary({
       {g.entries.map((t, i) => (
         <div key={t.id}>
           <button type="button" onClick={() => actions.onPreviewTrade(t)}>
-            #{num(g.numbers[i])} · {clock.format(new Date(t.entryTime))} ET ·{" "}
-            {t.symbol} {t.direction} ×{t.contracts} {pnl(t.netPnl)}
+            #{num(g.numbers[i])} · {clock.format(new Date(t.entryTime))} {zone}{" "}
+            · {t.symbol} {t.direction} ×{t.contracts} {pnl(t.netPnl)}
           </button>
           <Tools trade={t} actions={actions} />
         </div>
@@ -150,6 +148,7 @@ type BookProps = {
 };
 
 export function JournalBook(props: BookProps) {
+  const { clock, shortDate, zone } = useJournalTime();
   const { pages } = props;
   const [picker, setPicker] = useState<"browse" | "group" | null>(null);
   const [batch, setBatch] = useState<JournalTrade[]>([]);
@@ -211,7 +210,7 @@ export function JournalBook(props: BookProps) {
           <small>
             {group.count > 1
               ? group.label
-              : clock.format(new Date(group.first.entryTime)) + " ET"}
+              : clock.format(new Date(group.first.entryTime)) + " " + zone}
           </small>
           {group.isOpen ? "OPEN" : pnl(group.net)}
           <ChevronDown size={15} />
@@ -290,15 +289,6 @@ export function JournalBook(props: BookProps) {
   );
 }
 
-const shortDate = new Intl.DateTimeFormat("id-ID", {
-  timeZone: "America/New_York",
-  day: "numeric",
-  month: "short",
-});
-const fullDate = new Intl.DateTimeFormat("id-ID", {
-  timeZone: "America/New_York",
-  dateStyle: "full",
-});
 function marketLabel(group: JournalGroup) {
   return group.entries.some((t) => t.symbol !== group.first.symbol)
     ? "Multi"
@@ -322,6 +312,7 @@ function JournalIndex({
   turn: (index: number) => void;
   group: (rows: JournalTrade[]) => void;
 }) {
+  const { clock, shortDate, zone } = useJournalTime();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<JournalTrade[]>([]);
@@ -387,7 +378,7 @@ function JournalIndex({
               ? "Klik atau seret 2–" +
                 MAX_MULTI_TRADES +
                 " trade dari satu akun."
-              : "Waktu New York · " + results.length + " catatan"}
+              : "Waktu " + zone + " · " + results.length + " catatan"}
           </small>
         </div>
         <button type="button" aria-label="Tutup daftar" onClick={close}>
@@ -499,6 +490,7 @@ function Spread({
   playbooks,
   news,
 }: BookProps & { page: Page; index: number }) {
+  const { fullDate, clock, shortDate, zone } = useJournalTime();
   const [entry, setEntry] = useState("");
   const t = g.entries.find((row) => row.id === entry) ?? g.first;
   const multi = g.count > 1;
@@ -521,7 +513,7 @@ function Spread({
       <section className="jb-page jb-left">
         <div className="jb-head">
           <span>Bab {num(chapter.chapterNumber)} &nbsp; / &nbsp; Eksekusi</span>
-          <span>NY · ET</span>
+          <span>{zone}</span>
         </div>
         <h3>
           {mixedDates
@@ -587,7 +579,9 @@ function Spread({
           <dl className="jb-specs">
             <div>
               <dt>Jam entry</dt>
-              <dd>{clock.format(new Date(t.entryTime))} ET</dd>
+              <dd>
+                {clock.format(new Date(t.entryTime))} {zone}
+              </dd>
             </div>
             <div>
               <dt>Entry → Exit</dt>
@@ -703,7 +697,9 @@ function Spread({
         )}
         <div className="jb-folio">
           <span>{num(index * 2 + 2)}</span>
-          <span>{clock.format(new Date(t.entryTime))} ET</span>
+          <span>
+            {clock.format(new Date(t.entryTime))} {zone}
+          </span>
         </div>
       </section>
     </article>

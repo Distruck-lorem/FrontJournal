@@ -57,6 +57,7 @@ import { journalScopes } from "@/lib/journal-scope";
 import { Home } from "./home/Home";
 import { DashboardTab } from "./DashboardTab";
 import { CalendarTab } from "./CalendarTab";
+import { JournalTimeContext, useJournalSettings } from "./JournalTime";
 import { TradesTab } from "./TradesTab";
 import { PropFirmHubTab } from "./PropFirmHubTab";
 import { PlaybooksPsychologyTab } from "./PlaybooksPsychologyTab";
@@ -311,6 +312,8 @@ function Workspace({
     const ids = new Set(pool?.map((a) => a.id));
     return data?.trades.filter((t) => ids.has(t.accountId)) ?? [];
   }, [data, pool]);
+  const journalTime = useJournalSettings(`${data?.user.id}:${selectedAccountId}`, visibleTrades);
+  const { dateKey } = journalTime;
   function onHidden(id: string, hide: boolean) {
     const account = data?.accounts.find(a => a.id === id);
     if (!data || !account || !isRetiredLifecycle(account.lifecycleStatus)) return;
@@ -398,8 +401,9 @@ function Workspace({
         hasMistakeTag: t.tagIds.some((id) => mistakeTagSet.has(id)),
       })),
       initialBal,
+      dateKey,
     );
-  }, [visibleTrades, pool, mistakeTagSet]);
+  }, [visibleTrades, pool, mistakeTagSet, dateKey]);
 
   const rulesEval = useMemo(() => {
     if (!activeAccount) return null;
@@ -834,6 +838,7 @@ function Workspace({
           : "fj-workspace min-h-screen flex flex-col pb-28 md:pb-16"
       }
     >
+      <JournalTimeContext.Provider value={journalTime}>
       {activeTab === "dashboard" ? (
         <Home
           key={data.user.id}
@@ -1041,7 +1046,8 @@ function Workspace({
                   <button
                     type="button"
                     onClick={() => {
-                      setCalendarFocusDate(notice.breachNyDate);
+                      const trigger = breachInfoByAccount[notice.accountId]?.breachTradeTime;
+                      setCalendarFocusDate(trigger ? dateKey(trigger) : notice.breachNyDate);
                       setActiveTab("calendar");
                     }}
                     className="liquid-pill px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer"
@@ -1523,6 +1529,7 @@ function Workspace({
           );
         }}
       />
+      </JournalTimeContext.Provider>
     </div>
   );
 }

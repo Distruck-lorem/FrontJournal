@@ -18,17 +18,7 @@ import { formatUsd } from "./formatters";
 import { summarizeEntries, groupMarket } from "./journal-groups";
 import styles from "./Takeaways.module.css";
 
-const day = new Intl.DateTimeFormat("id-ID", {
-  timeZone: "America/New_York",
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-});
-const clock = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "America/New_York",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+import { useJournalTime } from "./JournalTime";
 
 export function TakeawaysTab({
   trades,
@@ -45,6 +35,7 @@ export function TakeawaysTab({
   onEdit: (trade: JournalTrade) => void;
   onJournal: () => void;
 }) {
+  const { day } = useJournalTime();
   const [search, setSearch] = useState("");
   const groups = useMemo(() => groupTakeaways(trades), [trades]);
   const names = new Map(accounts.map((a) => [a.id, a.name]));
@@ -159,6 +150,7 @@ function TradeHistory({
   onPreview: (trade: JournalTrade) => void;
   onEdit: (trade: JournalTrade) => void;
 }) {
+  const { clock, zone } = useJournalTime();
   const history = summarizeEntries(group);
   const { entries, numbers, net, wins, losses, breakevens, open, isOpen } =
     history;
@@ -168,7 +160,7 @@ function TradeHistory({
     const number = multi
       ? "#" + String(numbers[index]).padStart(2, "0") + " "
       : "";
-    const label = number + trade.symbol + " " + time + " ET";
+    const label = number + trade.symbol + " " + time + " " + zone;
     return (
       <div className={styles.row} key={trade.id}>
         <button
@@ -178,7 +170,7 @@ function TradeHistory({
         >
           <time dateTime={trade.entryTime}>
             {number}
-            {time} ET
+            {time} {zone}
           </time>
           <span>
             <b>
@@ -223,7 +215,7 @@ function TradeHistory({
         <span className={styles.market}>
           <b>{groupMarket(entries)}</b>
           <small>
-            {range} ET · {entries.length} entry
+            {range} {zone} · {entries.length} entry
           </small>
         </span>
         {entries.some((t) => t.screenshots.length > 0) && (

@@ -6,7 +6,8 @@ import {
   type journalDuplicates,
 } from "@/lib/trade-duplicates";
 import { tradeBatch } from "@/lib/trade-batch";
-import { formatUsd, formatNyTime } from "./formatters";
+import { useJournalTime } from "./JournalTime";
+import { formatUsd } from "./formatters";
 import type { JournalAccount } from "@/types/journal";
 type Matches = ReturnType<typeof journalDuplicates>;
 
@@ -49,6 +50,7 @@ export function MergeDuplicates({
   showDelete: () => void;
   save: (pairs: { manualId: string; csvId: string }[]) => Promise<void>;
 }) {
+  const { formatTime, zone } = useJournalTime();
   const dialog = useRef<HTMLDialogElement>(null);
   const names = new Map(accounts.map((a) => [a.id, a.name]));
   const [mode, setMode] = useState<"combine" | "review">("combine");
@@ -199,12 +201,13 @@ export function MergeDuplicates({
                     {tradeBatch(t) && <small>#{tradeBatch(t)?.order}</small>}
                   </span>
                   <span>
-                    {formatNyTime(t.entryTime)} ET · {t.direction} ×
+                    {formatTime(t.entryTime)} {zone} · {t.direction} ×
                     {t.contracts}
                     {t.entryPrice != null && (
                       <small>
                         {t.entryPrice} → {t.exitPrice}
-                        {t.exitTime && " · " + formatNyTime(t.exitTime) + " ET"}
+                        {t.exitTime &&
+                          " · " + formatTime(t.exitTime) + " " + zone}
                       </small>
                     )}
                   </span>
