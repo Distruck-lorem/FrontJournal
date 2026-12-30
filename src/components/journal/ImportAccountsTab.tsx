@@ -15,7 +15,8 @@ import {
   isRetiredLifecycle,
 } from "@/lib/prop-hub";
 
-import { formatUsd } from "./formatters";
+import { formatNyTime, formatUsd } from "./formatters";
+import { fillZones, newFills, type FillZone } from "@/lib/account-fills";
 import { LiquidSelect } from "@/components/ui/LiquidSelect";
 
 const SAMPLE_TRADOVATE_CSV = `symbol,qty,buyPrice,sellPrice,boughtTimestamp,soldTimestamp,fees
@@ -24,7 +25,10 @@ MNQZ6,3,21480.00,21465.00,2026-12-09T15:30:00Z,2026-12-09T15:10:00Z,3.72
 NQZ6,1,21510.50,21528.50,2026-12-10T14:42:00Z,2026-12-10T14:58:00Z,4.20`;
 
 export function ImportAccountsTab(
-  props: ManagerProps & { importMode: boolean; setImportMode: (value: boolean) => void },
+  props: ManagerProps & {
+    importMode: boolean;
+    setImportMode: (value: boolean) => void;
+  },
 ) {
   const { accounts, selectedAccountId, onRefresh } = props;
   const { importMode, setImportMode } = props;
@@ -42,6 +46,8 @@ export function ImportAccountsTab(
   }
   const [preset, setPreset] = useState<BrokerPreset>("AUTO");
   const [csvText, setCsvText] = useState("");
+  const [zone, setZone] = useState<FillZone>("WIB");
+  const [excluded, setExcluded] = useState<string[]>([]);
   const [customMap, setCustomMap] = useState<CustomColumnMapping>({
     symbolCol: "Symbol",
     directionCol: "Side",
@@ -63,20 +69,35 @@ export function ImportAccountsTab(
       preset,
       preset === "CUSTOM" ? customMap : undefined,
       acc?.defaultFeePerSide,
+      { zone, accountId: targetAccountId },
     );
-  }, [csvText, preset, customMap, targetAccountId, activeAccounts]);
+  }, [csvText, preset, customMap, targetAccountId, activeAccounts, zone]);
+
+  const isFills = parsedPreview?.detectedPreset === "ACCOUNT_FILLS";
+  const available = useMemo(() => {
+    const items = parsedPreview?.trades ?? [];
+    return isFills ? newFills(items, props.trades, targetAccountId) : items;
+  }, [parsedPreview, props.trades, targetAccountId, isFills]);
+  const selected = isFills
+    ? available.filter((t) => !excluded.includes(t.externalHash))
+    : available;
+  const duplicateCount = (parsedPreview?.trades.length ?? 0) - available.length;
+  function updateCsv(text: string) {
+    setCsvText(text);
+    setExcluded([]);
+    setImportFeedback(null);
+  }
 
   function handleFileUpload(file: File) {
     const reader = new FileReader();
     reader.onload = () => {
-      setCsvText(String(reader.result || ""));
-      setImportFeedback(null);
+      updateCsv(String(reader.result || ""));
     };
     reader.readAsText(file);
   }
 
   async function handleCommitImport() {
-    if (!parsedPreview || parsedPreview.trades.length === 0) return;
+    if (!selected.length || importing) return;
     const resolvedAccountId = targetAccountId;
     if (!resolvedAccountId) {
       setImportFeedback(
@@ -92,7 +113,7 @@ export function ImportAccountsTab(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           accountId: resolvedAccountId,
-          trades: parsedPreview.trades,
+          trades: selected,
         }),
       });
       const data = await res.json();
@@ -100,7 +121,7 @@ export function ImportAccountsTab(
         throw new Error(data.error || "Gagal import CSV");
       }
       setImportFeedback(
-        `Berhasil mengimpor ${data.importedCount} transaksi baru (${data.skippedDuplicateCount} duplikat dilewati otomatis).`,
+        `Berhasil mengimpor ${data.importedCount} transaksi baru (${data.skippedDuplicateCount + duplicateCount} duplikat dilewati otomatis).`,
       );
       setCsvText("");
       await onRefresh(resolvedAccountId);
@@ -115,6 +136,7 @@ export function ImportAccountsTab(
 
   const presetChips: Array<{ id: BrokerPreset; label: string }> = [
     { id: "AUTO", label: "Auto-Detect" },
+    { id: "ACCOUNT_FILLS", label: "Account Fills" },
     { id: "TRADOVATE", label: "Tradovate / Topstep" },
     { id: "NINJATRADER", label: "NinjaTrader 8" },
     { id: "TRADINGVIEW", label: "TradingView" },
@@ -171,7 +193,7 @@ export function ImportAccountsTab(
             <button
               type="button"
               onClick={() => {
-                setCsvText(SAMPLE_TRADOVATE_CSV);
+                updateCsv(SAMPLE_TRADOVATE_CSV);
                 setPreset("AUTO");
                 setImportFeedback(null);
               }}
@@ -255,6 +277,7 @@ export function ImportAccountsTab(
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) handleFileUpload(f);
+                e.target.value = "";
               }}
             />
           </label>
@@ -262,7 +285,7 @@ export function ImportAccountsTab(
           <textarea
             rows={4}
             value={csvText}
-            onChange={(e) => setCsvText(e.target.value)}
+            onChange={(e) => updateCsv(e.target.value)}
             placeholder="symbol,qty,buyPrice,sellPrice,boughtTimestamp,soldTimestamp,fees..."
             className="liquid-input w-full px-4 py-3 rounded-2xl text-xs font-mono placeholder:text-[var(--ink-muted)]"
           />
@@ -306,11 +329,110 @@ export function ImportAccountsTab(
 
           {parsedPreview && (
             <div className="liquid-glass-subtle p-5 space-y-3">
+              {isFills && (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-semibold">Account Fills</h3>
+                      <p className="text-xs text-[var(--ink-secondary)]">
+                        Pilih zona waktu platform. Pratinjau memakai waktu New
+                        York (ET).
+                      </p>
+                    </div>
+                    <select
+                      aria-label="Zona waktu CSV"
+                      className="liquid-input rounded-xl text-xs px-3 py-2"
+                      value={zone}
+                      onChange={(event) => {
+                        setZone(event.target.value as FillZone);
+                        setExcluded([]);
+                      }}
+                    >
+                      {Object.entries(fillZones).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {key} · {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {parsedPreview.errors.map((error) => (
+                    <p
+                      key={error}
+                      role="alert"
+                      className="text-xs text-[var(--pnl-neg)]"
+                    >
+                      {error}
+                    </p>
+                  ))}
+                  {duplicateCount > 0 && (
+                    <p className="text-xs text-[var(--ink-secondary)]">
+                      {duplicateCount} trade sudah tercatat di akun ini dan
+                      dilewati.
+                    </p>
+                  )}
+                  {available.length > 0 && (
+                    <>
+                      <div className="flex flex-wrap justify-between items-center gap-2 border-y border-[var(--glass-border-subtle)] py-3 text-xs">
+                        <span>
+                          {selected.length} dipilih · Biaya{" "}
+                          {formatUsd(
+                            selected.reduce((sum, t) => sum + t.commissions, 0),
+                          )}
+                        </span>
+                        <strong className="fj-net-amount text-base">
+                          Net{" "}
+                          {formatUsd(
+                            selected.reduce((sum, t) => sum + t.netPnl, 0),
+                            true,
+                          )}
+                        </strong>
+                      </div>
+                      <div className="max-h-72 overflow-auto divide-y divide-[var(--glass-border-subtle)] text-xs tabular-nums">
+                        {available.map((t) => (
+                          <label
+                            key={t.externalHash}
+                            className="flex items-center gap-3 py-2.5 cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={!excluded.includes(t.externalHash)}
+                              onChange={(e) =>
+                                setExcluded(
+                                  e.target.checked
+                                    ? excluded.filter(
+                                        (id) => id !== t.externalHash,
+                                      )
+                                    : [...excluded, t.externalHash],
+                                )
+                              }
+                            />
+                            <span className="flex flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+                              <b>
+                                {t.symbol} · {t.direction} ×{t.contracts}
+                              </b>
+                              <span>
+                                {t.entryPrice} → {t.exitPrice}
+                              </span>
+                              <span className="text-[var(--ink-secondary)]">
+                                {formatNyTime(t.entryTime)} →{" "}
+                                {formatNyTime(t.exitTime!)} ET
+                              </span>
+                            </span>
+                            <strong className="fj-net-amount">
+                              {formatUsd(t.netPnl, true)}
+                            </strong>
+                          </label>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-[var(--ink-secondary)]">
                   Format Terdeteksi:{" "}
                   <strong className="font-mono text-[var(--accent-cobalt)]">
-                    {parsedPreview.detectedPreset}
+                    {isFills ? "Account Fills" : parsedPreview.detectedPreset}
                   </strong>{" "}
                   • Valid:{" "}
                   <strong style={{ color: "var(--pnl-pos)" }}>
@@ -320,9 +442,7 @@ export function ImportAccountsTab(
                 <button
                   type="button"
                   disabled={
-                    importing ||
-                    parsedPreview.trades.length === 0 ||
-                    !targetAccountId
+                    importing || selected.length === 0 || !targetAccountId
                   }
                   onClick={() => void handleCommitImport()}
                   className="liquid-cta px-5 py-2.5 rounded-full font-bold text-xs inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
@@ -330,11 +450,11 @@ export function ImportAccountsTab(
                   {importing && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   )}
-                  Simpan {parsedPreview.trades.length} Trade ke Cloud
+                  Simpan {selected.length} Trade ke Cloud
                 </button>
               </div>
 
-              {parsedPreview.trades.length > 0 && (
+              {!isFills && parsedPreview.trades.length > 0 && (
                 <div className="max-h-48 overflow-y-auto text-xs font-mono tabular-nums divide-y divide-[var(--glass-border-subtle)]">
                   {parsedPreview.trades.slice(0, 12).map((t) => (
                     <div

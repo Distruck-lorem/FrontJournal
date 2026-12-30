@@ -1,5 +1,91 @@
 import { describe, expect, it } from "vitest";
 import { parseBrokerCsv } from "../csv-importers";
+import { newFills } from "../account-fills";
+import type { JournalTrade } from "@/types/journal";
+
+describe("Account Fills", () => {
+  const csv = (...rows: string[]) =>
+    [
+      '"Time","Market","Side","Quantity","Price","Fees","Net P&L"',
+      ...rows.map((row) => '"Dec 30, 2026, ' + row.replace("|", '",')),
+    ].join("\r\n");
+  const buy = "06:02 PM|MNQH7,Buy,2,20000,$1.24,'-$1.24";
+  const sell = "06:04 PM|MNQH7,Sell,2,20010,$1.24,'+$38.76";
+  it("reverses same-minute ties, combines partial fills and counts each fee once", () => {
+    const file = csv(
+      "06:04 PM|MNQH7,Buy,5,20005,$3.10,'+$44.90",
+      "06:04 PM|MNQH7,Sell,4,20010,$2.48,'-$2.48",
+      "06:04 PM|MNQH7,Sell,1,20009,$0.62,'-$0.62",
+      sell,
+      buy,
+    );
+    const data = parseBrokerCsv(file, "AUTO", undefined, 99);
+    expect(data.errors).toEqual([]);
+    expect(data.detectedPreset).toBe("ACCOUNT_FILLS");
+    expect(data.trades).toHaveLength(2);
+    expect(data.trades[0]).toMatchObject({
+      direction: "LONG",
+      netPnl: 37.52,
+      entryTime: "2026-12-30T11:02:00.000Z",
+    });
+    expect(data.trades[1]).toMatchObject({
+      direction: "SHORT",
+      contracts: 5,
+      entryPrice: 20009.8,
+      commissions: 6.2,
+      netPnl: 41.8,
+    });
+  });
+  it("keeps independent expiries separate and averages partial exits", () => {
+    const data = parseBrokerCsv(
+      csv(
+        buy,
+        "06:03 PM|MNQM7,Sell,2,20000,$1.24,'-$1.24",
+        "06:04 PM|MNQH7,Sell,1,20005,$0.62,'+$9.38",
+        "06:05 PM|MNQH7,Sell,1,20010,$0.62,'+$19.38",
+      ),
+    );
+    expect(data.skippedRows).toBe(1);
+    expect(data.errors[0]).toContain("MNQM7");
+    expect(data.trades[0]).toMatchObject({ exitPrice: 20007.5, netPnl: 27.52 });
+  });
+  it("splits a reversal fee between the closed and new position", () => {
+    const data = parseBrokerCsv(
+      csv(
+        buy,
+        "06:03 PM|MNQH7,Sell,3,20010,$1.86,'+$38.14",
+        "06:04 PM|MNQH7,Buy,1,20005,$0.62,'+$9.38",
+      ),
+    );
+    expect(data.trades.map((t) => t.netPnl)).toEqual([37.52, 8.76]);
+  });
+  it("recognizes the same trade across reordered exports and an earlier converted CSV on one account only", () => {
+    const from = (s: string, accountId = "a") =>
+      parseBrokerCsv(s, "AUTO", undefined, undefined, { zone: "ET", accountId })
+        .trades;
+    const [t] = from(csv(buy, sell));
+    expect(t.entryTime).toBe("2026-12-30T23:02:00.000Z");
+    expect(from(csv(sell, buy))[0].externalHash).toBe(t.externalHash);
+    expect(from(csv(buy, sell), "b")[0].externalHash).not.toBe(t.externalHash);
+    for (const externalHash of [t.externalHash, "imp_previous"]) {
+      const old = { ...t, externalHash, accountId: "a" } as JournalTrade;
+      expect(newFills([t], [old], "a")).toEqual([]);
+      expect(newFills([t], [old], "b")).toEqual([t]);
+    }
+  });
+  it("rejects unknown contracts, missing entries, malformed values and mismatched P&L", () => {
+    for (const file of [
+      csv(sell),
+      csv(buy, sell).replaceAll("MNQH7", "ZZ7"),
+      csv(buy, sell.replace("38.76", "38.77")),
+      csv(buy.replace("2,20000", "no,20000"), sell),
+    ]) {
+      const data = parseBrokerCsv(file);
+      expect(data.errors.length).toBeGreaterThan(0);
+      expect(data.trades).toEqual([]);
+    }
+  });
+});
 
 describe("Broker CSV Importers", () => {
   it("auto-detects and parses Tradovate Performance CSV (Long & Short)", () => {

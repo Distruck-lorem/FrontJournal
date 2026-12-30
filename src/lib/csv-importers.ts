@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import { isAccountFills, parseAccountFills, type FillZone } from "./account-fills";
 import {
   calculateTradeMetrics,
   classifyNySession,
@@ -9,6 +10,7 @@ import { normalizeFuturesSymbol } from "./futures-specs";
 
 export type BrokerPreset =
   | "AUTO"
+  | "ACCOUNT_FILLS"
   | "TRADOVATE"
   | "NINJATRADER"
   | "TRADINGVIEW"
@@ -95,6 +97,7 @@ function buildDeterministicHash(parts: Array<string | number>): string {
 }
 
 export function detectBrokerPreset(headers: string[]): BrokerPreset {
+  if (isAccountFills(headers)) return "ACCOUNT_FILLS";
   const lower = headers.map((h) => h.trim().toLowerCase());
   // Tradovate Performance CSV has buyFillId / boughtTimestamp / buyPrice / sellPrice
   if (
@@ -130,7 +133,8 @@ export function parseBrokerCsv(
   csvText: string,
   preset: BrokerPreset = "AUTO",
   customMapping?: CustomColumnMapping,
-  defaultFeePerSide?: number
+  defaultFeePerSide?: number,
+  fills?: { zone: FillZone; accountId: string },
 ): CsvImportResult {
   const parsed = Papa.parse<Record<string, string>>(csvText.trim(), {
     header: true,
@@ -140,6 +144,12 @@ export function parseBrokerCsv(
   const headers = parsed.meta.fields ?? [];
   const activePreset =
     preset === "AUTO" ? detectBrokerPreset(headers) : preset;
+
+  if (activePreset === "ACCOUNT_FILLS") {
+    return parseAccountFills(parsed, fills?.zone ?? "WIB", (parts) =>
+      "fills_" + buildDeterministicHash([fills?.accountId ?? "", ...parts]),
+    );
+  }
 
   const trades: ParsedImportTrade[] = [];
   const errors: string[] = [];
