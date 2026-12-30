@@ -19,14 +19,32 @@ export function createMixer() {
       },
     };
   }
-  const clip = channel(),
-    music = channel();
+  const music = channel();
+  const clips = new Map<HTMLVideoElement, ReturnType<typeof channel>>();
+  function sync(elements: HTMLVideoElement[]) {
+    for (const [video, ch] of clips) {
+      if (!elements.includes(video)) {
+        ch.attach(null);
+        clips.delete(video);
+      }
+    }
+    for (const video of elements) {
+      if (clips.has(video)) continue;
+      const ch = channel();
+      ch.attach(video);
+      ch.volume(0);
+      clips.set(video, ch);
+    }
+  }
   return {
-    clip,
+    sync,
+    level(video: HTMLVideoElement, percent: number) {
+      clips.get(video)?.volume(percent);
+    },
     music,
     resume: () => context.resume(),
     close() {
-      clip.attach(null);
+      sync([]);
       music.attach(null);
       void context.close();
     },

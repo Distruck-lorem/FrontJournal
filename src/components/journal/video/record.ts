@@ -12,21 +12,30 @@ import {
   Output,
   VideoSampleSink,
 } from "mediabunny";
-import { drawFrame, type Design, type formats } from "./frame";
-import { exportSizes, fps, frameTimes } from "./timeline";
+import { drawFrame, type VideoLayer, type Design, type formats } from "./frame";
+import {
+  exportSizes,
+  fps,
+  layersAt,
+  sampleTimes,
+  ease,
+  type Clip,
+  type Segment,
+} from "./timeline";
 
 type Media = {
   file: File;
   offset: number;
   length: number;
-  end?: number;
   volume: number;
 };
 type Options = {
   design: Design;
   ratio: keyof typeof formats;
   duration: number;
-  clip: Media | null;
+  clips: Clip[];
+  parts: Segment[];
+  clipVolume: number;
   music: Media | null;
   signal: AbortSignal;
   progress: (time: number, frame: HTMLCanvasElement) => void;
@@ -41,75 +50,96 @@ async function scheduleAudio(
   input: Input,
   media: Media,
   signal: AbortSignal,
+  segments?: Segment[],
 ) {
   if (!media.volume) return false;
   const track = await input.getPrimaryAudioTrack();
   if (!track) return false;
-  const gain = ctx.createGain();
-  gain.gain.value = media.volume / 100;
-  gain.connect(ctx.destination);
-  const play = (
-    buffer: AudioBuffer,
-    time: number,
-    offset: number,
-    duration: number,
-    loop = false,
-  ) => {
-    const node = ctx.createBufferSource();
-    node.buffer = buffer;
-    node.loop = loop;
-    if (loop && media.end != null) {
-      node.loopStart = media.offset;
-      node.loopEnd = Math.min(media.end, buffer.duration);
-    }
-    node.connect(gain);
-    node.start(time, offset, duration);
-  };
   const length = ctx.length / ctx.sampleRate;
   const start = media.offset % media.length;
-  const stop = media.end ?? media.length;
+  let decoded: AudioBuffer | null = null;
   if (media.length <= 90 && media.file.size <= 48 * 1024 * 1024) {
-    let decoded: AudioBuffer | null = null;
     try {
       decoded = await ctx.decodeAudioData(await media.file.arrayBuffer());
     } catch {
       /* Some video containers require demuxing first. */
     }
     signal.throwIfAborted();
-    if (
-      decoded &&
-      (media.end == null || decoded.duration >= media.end - 0.025)
-    ) {
-      play(decoded, 0, start % decoded.duration, length, true);
-      return true;
-    }
   }
-  if (!(await track.canDecode()))
+  if (!decoded && !(await track.canDecode()))
     throw new Error(
       "Format audio klip tidak didukung. Coba MP3, WAV, atau AAC.",
     );
-  const sink = new AudioBufferSink(track);
-  let offset = start;
-  for (let at = 0; at < length; ) {
-    const span = Math.min(stop - offset, length - at);
-    if (span < 1e-7) break;
-    for await (const { buffer, timestamp, duration } of sink.buffers(
-      offset,
-      offset + span,
-    )) {
-      signal.throwIfAborted();
-      const from = Math.max(timestamp, offset),
-        end = Math.min(timestamp + duration, offset + span);
-      if (end > from)
-        play(buffer, at + from - offset, from - timestamp, end - from);
+  const sink = decoded ? null : new AudioBufferSink(track);
+  const volume = media.volume / 100;
+  const schedule = async (
+    at: number,
+    offset: number,
+    span: number,
+    part?: Segment,
+  ) => {
+    const gain = ctx.createGain();
+    gain.connect(ctx.destination);
+    gain.gain.value = volume;
+    if (part) {
+      const fade = (frame: number, count: number, incoming: boolean) => {
+        if (!count) return;
+        gain.gain.setValueAtTime(incoming ? 0 : volume, frame / fps);
+        for (let i = 1; i <= count; i++) {
+          const level = ease(i / count);
+          gain.gain.linearRampToValueAtTime(
+            volume * (incoming ? level : 1 - level),
+            (frame + i) / fps,
+          );
+        }
+      };
+      fade(part.start, part.fadeIn, true);
+      fade(part.stop - part.fadeOut, part.fadeOut, false);
     }
-    at += span;
-    offset = media.end != null ? start : 0;
+    function play(
+      buffer: AudioBuffer,
+      time: number,
+      from: number,
+      duration: number,
+    ) {
+      const node = ctx.createBufferSource();
+      node.buffer = buffer;
+      node.connect(gain);
+      node.start(time, from, duration);
+    }
+    if (decoded) {
+      if (offset < decoded.duration) play(decoded, at, offset, span);
+    } else if (sink) {
+      for await (const { buffer, timestamp, duration } of sink.buffers(
+        offset,
+        offset + span,
+      )) {
+        signal.throwIfAborted();
+        const from = Math.max(timestamp, offset),
+          end = Math.min(timestamp + duration, offset + span);
+        if (end > from)
+          play(buffer, at + from - offset, from - timestamp, end - from);
+      }
+    }
+  };
+  if (segments) {
+    for (const p of segments) {
+      const at = p.start / fps;
+      await schedule(at, start, Math.min(p.stop / fps, length) - at, p);
+    }
+  } else {
+    for (let at = 0; at < length; ) {
+      const offset = at === 0 ? start : 0;
+      const span = Math.min(media.length - offset, length - at);
+      if (span < 1e-7) break;
+      await schedule(at, offset, span);
+      at += span;
+    }
   }
   return true;
 }
 
-function open(media: Media) {
+function open(media: Pick<Media, "file">) {
   return new Input({
     source: new BlobSource(media.file),
     formats: ALL_FORMATS,
@@ -120,7 +150,9 @@ export async function recordVideo({
   design,
   ratio,
   duration,
-  clip,
+  clips,
+  parts,
+  clipVolume,
   music,
   signal,
   progress,
@@ -153,27 +185,61 @@ export async function recordVideo({
     },
   });
   output.addVideoTrack(video, { frameRate: fps });
-  const source = clip ? open(clip) : null;
+  const inputs = new Map<number, Input>();
   const song = music ? open(music) : null;
-  let frames: ReturnType<VideoSampleSink["samplesAtTimestamps"]> | undefined;
-  try {
-    if (source && clip) {
-      const track = await source.getPrimaryVideoTrack();
+  const total = Math.round(duration * fps);
+  const decoders = new Map<
+    Segment,
+    ReturnType<VideoSampleSink["samplesAtTimestamps"]>
+  >();
+  async function read(part: Segment) {
+    let frames = decoders.get(part);
+    if (!frames) {
+      const track = await inputs.get(part.index)!.getPrimaryVideoTrack();
       if (!track || !(await track.canDecode()))
         throw new Error(
-          "Klip gagal dibaca untuk ekspor. Coba MP4 H.264 atau WebM.",
+          "Klip " +
+            (part.index + 1) +
+            " gagal dibaca untuk ekspor. Coba MP4 H.264 atau WebM.",
         );
       const first = await track.getFirstTimestamp();
       frames = new VideoSampleSink(track).samplesAtTimestamps(
-        frameTimes(duration, clip.offset, clip.end ?? clip.length, first),
+        sampleTimes(part, clips[part.index].offset, first, total),
       );
+      decoders.set(part, frames);
     }
+    const sample = (await frames.next()).value;
+    if (!sample)
+      throw new Error("Ada frame klip yang tidak terbaca. Coba klip lain.");
+    return sample;
+  }
+  try {
+    for (const { index } of parts)
+      if (!inputs.has(index)) inputs.set(index, open(clips[index]));
     let mixed: AudioBuffer | undefined;
     let audio: AudioBufferSource | undefined;
-    if (clip?.volume || music) {
-      const ctx = new OfflineAudioContext(2, duration * sampleRate, sampleRate);
-      const original =
-        source && clip && (await scheduleAudio(ctx, source, clip, signal));
+    if (clipVolume || music) {
+      const ctx = new OfflineAudioContext(
+        2,
+        Math.round(duration * sampleRate),
+        sampleRate,
+      );
+      let original = false;
+      if (clipVolume) {
+        for (const [index, input] of inputs) {
+          const clip = clips[index];
+          if (clip.muted) continue;
+          signal.throwIfAborted();
+          const added = await scheduleAudio(
+            ctx,
+            input,
+            { ...clip, volume: clipVolume },
+            signal,
+            parts.filter((p) => p.index === index),
+          );
+          original = original || added;
+        }
+      }
       const soundtrack =
         song && music && (await scheduleAudio(ctx, song, music, signal));
       if (music && !soundtrack)
@@ -202,18 +268,30 @@ export async function recordVideo({
     // The video clock depends only on the frame index. Rendering may take
     // longer than playback, without dropping frames or drifting from audio.
     let lastUpdate = 0;
-    const total = duration * fps;
     for (let i = 0; i < total; i++) {
       signal.throwIfAborted();
       const t = i / fps;
-      const sample = frames ? (await frames.next()).value : null;
-      if (frames && !sample)
-        throw new Error("Ada frame klip yang tidak terbaca. Coba klip lain.");
+      const layers: VideoLayer[] = [];
       try {
-        drawFrame(canvas, design, t, sample || null);
+        for (const { part, mix } of layersAt(parts, i)) {
+          const sample = await read(part);
+          layers.push({
+            video: sample,
+            framing: clips[part.index].framing,
+            mix,
+          });
+        }
+        drawFrame(canvas, design, t, layers);
         await video.add(t, 1 / fps);
       } finally {
-        if (sample) sample.close();
+        for (const { video: sample } of layers)
+          if ("close" in sample) sample.close();
+      }
+      for (const [part, frames] of decoders) {
+        if (i + 1 === part.stop) {
+          await frames.return();
+          decoders.delete(part);
+        }
       }
       if (performance.now() - lastUpdate > 100 || i === total - 1) {
         progress((i + 1) / fps, canvas);
@@ -233,8 +311,9 @@ export async function recordVideo({
     };
   } finally {
     if (output.state === "started") await output.cancel().catch(() => {});
-    await frames?.return().catch(() => {});
-    source?.dispose();
+    for (const frames of decoders.values())
+      await frames.return().catch(() => {});
+    for (const input of inputs.values()) input.dispose();
     song?.dispose();
     canvas.width = canvas.height = 0;
   }

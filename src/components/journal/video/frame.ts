@@ -1,4 +1,4 @@
-import { cropVideo } from "./timeline";
+import { cropVideo, type Framing, type Transition } from "./timeline";
 import type { VideoSample } from "mediabunny";
 import { animatedResult, type Recap } from "./recap";
 
@@ -30,7 +30,7 @@ export type Design = {
   intro: boolean;
   introSeconds: number;
   countSeconds: number;
-  framing: { zoom: number; panX: number; panY: number };
+  transition: Transition;
   startColor: string;
   accent: string;
   shade: number;
@@ -156,39 +156,54 @@ function matrixIntro(
   c.restore();
 }
 
+export type VideoLayer = {
+  video: HTMLVideoElement | VideoSample;
+  framing: Framing;
+  mix: number;
+};
+
 function background(
   c: Context,
   design: Design,
   seconds: number,
-  video: HTMLVideoElement | VideoSample | null,
+  layers: VideoLayer[],
 ) {
   const { width: w, height: h } = c.canvas;
   c.fillStyle = "#030407";
   c.fillRect(0, 0, w, h);
-  if (
-    design.background === "video" &&
-    video &&
-    ("drawWithFit" in video || video.readyState >= 2)
-  ) {
-    const { zoom, panX, panY } = design.framing;
-    const [sw, sh] =
-      "drawWithFit" in video
-        ? [video.displayWidth, video.displayHeight]
-        : [video.videoWidth, video.videoHeight];
-    const crop = cropVideo(w, h, sw, sh, zoom, panX, panY);
-    if ("drawWithFit" in video) video.drawWithFit(c, { fit: "fill", crop });
-    else
-      c.drawImage(
-        video,
-        crop.left,
-        crop.top,
-        crop.width,
-        crop.height,
-        0,
-        0,
-        w,
-        h,
-      );
+  if (design.background === "video") {
+    const visible = layers.filter(
+      ({ video }) => "drawWithFit" in video || video.readyState >= 2,
+    );
+    const shift =
+      design.transition === "slide" && visible.length === 2
+        ? Math.round(w * visible[1].mix)
+        : 0;
+    for (const [index, { video, framing, mix }] of visible.entries()) {
+      c.save();
+      if (design.transition === "slide") c.translate(index * w - shift, 0);
+      else if (index) c.globalAlpha = mix;
+      const { zoom, panX, panY } = framing;
+      const [sw, sh] =
+        "drawWithFit" in video
+          ? [video.displayWidth, video.displayHeight]
+          : [video.videoWidth, video.videoHeight];
+      const crop = cropVideo(w, h, sw, sh, zoom, panX, panY);
+      if ("drawWithFit" in video) video.drawWithFit(c, { fit: "fill", crop });
+      else
+        c.drawImage(
+          video,
+          crop.left,
+          crop.top,
+          crop.width,
+          crop.height,
+          0,
+          0,
+          w,
+          h,
+        );
+      c.restore();
+    }
     c.fillStyle = "rgba(0,0,0," + design.shade / 100 + ")";
     c.fillRect(0, 0, w, h);
   } else {
@@ -235,16 +250,19 @@ export function drawClipPreview(
   canvas: HTMLCanvasElement,
   design: Design,
   video: HTMLVideoElement,
+  framing: Framing,
 ) {
   if (video.readyState >= 2)
-    background(canvas.getContext("2d")!, design, 0, video);
+    background(canvas.getContext("2d")!, design, 0, [
+      { video, framing, mix: 1 },
+    ]);
 }
 
 export function drawFrame(
   canvas: HTMLCanvasElement,
   design: Design,
   seconds: number,
-  video: HTMLVideoElement | VideoSample | null,
+  layers: VideoLayer[],
 ) {
   const c = canvas.getContext("2d")!;
   const { width: w, height: h } = canvas;
@@ -258,7 +276,7 @@ export function drawFrame(
     design.position,
   );
   const motion = introMotion(seconds, top, design.intro, design.introSeconds);
-  if (motion.backdrop < 1) background(c, design, seconds, video);
+  if (motion.backdrop < 1) background(c, design, seconds, layers);
   if (motion.backdrop > 0) matrixIntro(c, design, seconds, motion.backdrop);
   c.save();
   c.translate(w / 2, h / 2);

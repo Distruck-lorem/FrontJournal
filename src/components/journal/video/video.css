@@ -1,3 +1,91 @@
+.fj-video .fv-sequence {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  font-variant-numeric: tabular-nums;
+}
+.fv-sequence .fv-intro > span {
+  font-size: 12px;
+  color: #afd4ff;
+}
+.fv-sequence ol {
+  display: grid;
+  gap: 5px;
+  padding: 0;
+  margin: 0;
+  max-height: 230px;
+  overflow: auto;
+  scrollbar-width: thin;
+  grid-template-columns: minmax(0, 1fr);
+}
+.fv-sequence li {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  background: #14171c;
+  border: 1px solid #2a2f36;
+  border-radius: 11px;
+  padding: 3px;
+}
+.fv-sequence li[data-selected="true"] {
+  border-color: #7499c8;
+  background: linear-gradient(105deg, #1f3046, #121820);
+}
+.fj-video .fv-sequence li button {
+  flex: none;
+  padding: 0;
+  min-height: 32px;
+  width: 29px;
+  border: 0;
+  background: transparent;
+  color: #b7bfcb;
+}
+.fv-sequence li button svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.fj-video .fv-sequence li button.fv-choose {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 4px;
+  min-width: 0;
+  cursor: grab;
+  text-align: left;
+}
+.fv-sequence .fv-choose span {
+  min-width: 0;
+}
+.fv-sequence strong,
+.fv-sequence small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.fv-sequence strong {
+  color: #eef4ff;
+  font-size: 12px;
+}
+.fv-sequence small {
+  font-size: 11px;
+  color: #a2adbc;
+}
+.fv-choose b {
+  font-size: 11px;
+  font-weight: 600;
+  color: #9baabe;
+}
+.fv-sequence li[data-active="true"] b {
+  color: #b7d9ff;
+  text-shadow: 0 0 9px #6aaeff;
+}
+.fj-video .fv-sequence li button:disabled {
+  opacity: 0.23;
+}
 dialog.fj-video {
   color-scheme: dark;
   margin: auto;
