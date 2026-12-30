@@ -1,7 +1,7 @@
 import { cropVideo, type Framing, type Transition } from "./timeline";
 import type { VideoSample } from "mediabunny";
 import type { Recap } from "./recap";
-import { drawPnl, layouts } from "./pnl";
+import { drawPnl, layouts, type PnlStyle } from "./pnl";
 export { layouts };
 
 export const formats = {
@@ -29,7 +29,7 @@ export type Design = {
   startColor: string;
   accent: string;
   shade: number;
-  position: number;
+  style: PnlStyle;
   graph: boolean;
   details: boolean;
   background: "matrix" | "glow" | "video";
@@ -229,16 +229,34 @@ export function placement(
   w: number,
   h: number,
   layout: Design["layout"],
-  position: number,
+  style: Pick<PnlStyle, "x" | "y" | "scale">,
 ) {
   const pad = Math.max(57, h * 0.093);
-  const side = layout.align !== "center";
-  const scale = Math.min(1, (h - 2 * pad - 82) / 580);
+  const half = layout.align === "center" ? 315 : 278;
+  const base = Math.min(1, (h - 2 * pad - 82) / 580);
+  // Limit the full block, including the optional graph, before applying offsets.
+  const maxScale =
+    Math.floor(
+      100 *
+        Math.min(
+          1.6,
+          (w / 2 - 36) / half / base,
+          (h / 2 - pad - 50) / 185 / base,
+        ),
+    ) / 100;
+  const scale = base * Math.min(style.scale, maxScale);
+  const limitX = w / 2 - 27 - half * scale;
+  const limitY = h / 2 - pad - 40 - 185 * scale;
+  const anchor =
+    layout.align === "left" ? -half : layout.align === "right" ? half : 0;
   return {
     top: -h / 2 + pad,
     scale,
-    x: side ? (w / 2 - 55) * (layout.align === "left" ? -1 : 1) : 0,
-    y: position * (h / 2 - pad - 40 - 185 * scale),
+    maxScale,
+    limitX,
+    limitY,
+    x: style.x * limitX + anchor * scale,
+    y: style.y * limitY,
   };
 }
 
@@ -269,7 +287,7 @@ export function drawFrame(
     w / unit,
     h / unit,
     layout,
-    design.position,
+    design.style,
   );
   const motion = introMotion(seconds, top, design.intro, design.introSeconds);
   if (motion.backdrop < 1) background(c, design, seconds, layers);

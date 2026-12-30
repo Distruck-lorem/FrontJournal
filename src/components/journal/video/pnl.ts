@@ -68,6 +68,57 @@ export const layouts = [
   },
 ] as const;
 type Layout = (typeof layouts)[number];
+export const fonts = [
+  ["Geist", sans],
+  ["Unbounded", "FJPnlWide, " + sans],
+  ["Times New Roman", serif],
+  ["Georgia", "Georgia, serif"],
+  ["Mono", mono],
+  ["Arial", "Arial, sans-serif"],
+] as const;
+
+export function defaultStyle(l: Layout) {
+  return {
+    family: String(l.family),
+    weight: Number(l.face.replace("italic ", "")),
+    italic: l.face.startsWith("italic"),
+    tracking: Number(l.tracking),
+    fraction: Number(l.fraction),
+    prefix: Number(l.prefix),
+    x: l.align === "left" ? -1 : l.align === "right" ? 1 : 0,
+    y: Number(l.position),
+    scale: 1,
+    opacity: 1,
+    shadow: 9,
+    solid: null as string | null,
+    date: true,
+  };
+}
+export type PnlStyle = ReturnType<typeof defaultStyle>;
+
+export function amountFont(style: PnlStyle, px: number) {
+  return (
+    (style.italic ? "italic " : "") +
+    style.weight +
+    " " +
+    px +
+    "px " +
+    style.family
+  );
+}
+
+type PnlDesign = Pick<
+  Design,
+  | "layout"
+  | "style"
+  | "recap"
+  | "startColor"
+  | "accent"
+  | "details"
+  | "graph"
+  | "background"
+  | "countSeconds"
+>;
 type Ctx = CanvasRenderingContext2D;
 
 export function amountParts(amount: string) {
@@ -78,14 +129,20 @@ export function amountParts(amount: string) {
 function axis(align: Layout["align"], width: number) {
   return align === "left" ? 0 : align === "right" ? -width : -width / 2;
 }
-function ink(c: Ctx, d: Design, left: number, right: number) {
+function ink(c: Ctx, d: PnlDesign, left: number, right: number) {
   const color = c.createLinearGradient(left, 0, right, 0);
   color.addColorStop(0, d.startColor);
   color.addColorStop(1, d.accent);
   return color;
 }
-function amountLine(c: Ctx, d: Design, amount: string, y: number, max: number) {
-  const l = d.layout;
+function amountLine(
+  c: Ctx,
+  d: PnlDesign,
+  amount: string,
+  y: number,
+  max: number,
+) {
+  const l = { ...d.layout, ...d.style };
   const size = l.size;
   const parts = amountParts(amount);
   const ratios = [l.prefix, 1, l.fraction];
@@ -93,7 +150,7 @@ function amountLine(c: Ctx, d: Design, amount: string, y: number, max: number) {
   const decimalGap = size * (l.id === "mono" ? 0 : 0.028);
   const font = (i: number) => {
     const px = size * ratios[i];
-    c.font = l.face + " " + px + "px " + l.family;
+    c.font = amountFont(l, px);
     c.letterSpacing = px * l.tracking + "px";
   };
   // Assign equal advances to digits even on browsers using proportional
@@ -130,12 +187,12 @@ function amountLine(c: Ctx, d: Design, amount: string, y: number, max: number) {
   const left = axis(l.align, current);
   const color = ink(c, d, left, left + current);
   const base = size * (l.family === serif ? 0.325 : 0.35);
-  c.fillStyle = color;
+  c.fillStyle = l.solid ?? color;
   font(0);
   c.fillText(
     parts[0],
     left + prefix / 2,
-    base - size * (l.id === "air" ? 0.315 : 0),
+    base - size * (l.id === "air" ? Math.min(0.315, 0.7 * (1 - l.prefix)) : 0),
   );
   let x = left + prefix + gap;
   font(1);
@@ -146,7 +203,9 @@ function amountLine(c: Ctx, d: Design, amount: string, y: number, max: number) {
   }
   font(2);
   x += decimalGap;
-  const baseline = base - size * (l.id === "studio" ? 0.365 : 0);
+  const baseline =
+    base -
+    size * (l.id === "studio" ? Math.min(0.365, 0.7 * (1 - l.fraction)) : 0);
   for (const char of parts[2]) {
     const advance = char === "." ? dot : cent;
     c.fillText(char, x + advance / 2, baseline);
@@ -204,7 +263,7 @@ function glass(c: Ctx, height: number) {
 }
 function sparkline(
   c: Ctx,
-  d: Design,
+  d: PnlDesign,
   progress: number,
   x: number,
   y: number,
@@ -251,7 +310,12 @@ function sparkline(
 }
 
 // Everything except the logo and caption lives within ±185 design units.
-export function drawPnl(c: Ctx, d: Design, time: number, detailAlpha: number) {
+export function drawPnl(
+  c: Ctx,
+  d: PnlDesign,
+  time: number,
+  detailAlpha: number,
+) {
   const { recap, layout: l } = d;
   const { amount, progress } = animatedResult(recap, time, d.countSeconds);
   const card = l.id === "glass";
@@ -262,6 +326,7 @@ export function drawPnl(c: Ctx, d: Design, time: number, detailAlpha: number) {
   const date = recap.period.replace(/\s+/g, " ").toUpperCase();
   const label = "NET P&L";
   c.save();
+  c.globalAlpha *= d.style.opacity;
   c.textAlign = l.align;
   c.textBaseline = "middle";
   if (!card && d.background !== "glow") {
@@ -280,15 +345,15 @@ export function drawPnl(c: Ctx, d: Design, time: number, detailAlpha: number) {
   if (card) glass(c, 246 + more);
   c.translate(0, -more / 2);
   c.shadowColor = "#0009";
-  c.shadowBlur = 9;
-  let period = date;
+  c.shadowBlur = d.style.shadow;
+  let period = d.style.date ? date : "";
   let ay = 0;
   switch (l.id) {
     case "air":
       rule(c, -151, -96, 66, "#ffffff59");
       rule(c, 85, -96, 66, "#ffffff59");
       text(c, label, 0, -96, 19, 5, 150);
-      period = recap.kind + "   ·   " + date;
+      period = d.style.date ? recap.kind + "   ·   " + date : recap.kind;
       break;
     case "muse":
       c.save();
@@ -335,7 +400,8 @@ export function drawPnl(c: Ctx, d: Design, time: number, detailAlpha: number) {
   c.globalAlpha *= detailAlpha;
   const meta = l.id === "studio" || l.id === "mono" ? 96 : card ? 78 : 90;
   c.translate(0, 8 * (1 - detailAlpha));
-  text(c, period, 0, meta, 18, 1.8, width, "#e3e9f3");
+  if (period) text(c, period, 0, meta, 18, 1.8, width, "#e3e9f3");
+  else c.translate(0, -32);
   if (d.details)
     text(
       c,

@@ -5,7 +5,7 @@ import {
   introDuration,
   introMotion,
 } from "./frame";
-import { amountParts } from "./pnl";
+import { amountFont, defaultStyle, amountParts } from "./pnl";
 import { describe, expect, it } from "vitest";
 import { animatedResult, videoRecap, videoSources } from "./recap";
 const row = {
@@ -108,6 +108,18 @@ describe("Video templates", () => {
   ] as const)("keeps the sign, grouping and cents for %s", (value, parts) => {
     expect(amountParts(value)).toEqual(parts);
   });
+  it("preserves the font and position of each template until customized", () => {
+    for (const layout of layouts) {
+      const style = defaultStyle(layout);
+      expect(amountFont(style, 120)).toBe(
+        layout.face + " 120px " + layout.family,
+      );
+      expect(style.y).toBe(layout.position);
+      expect(style.x).toBe(
+        layout.align === "left" ? -1 : layout.align === "right" ? 1 : 0,
+      );
+    }
+  });
   it.each(Object.entries(formats))(
     "keeps the result and graph inside the safe area at %s",
     (_, [width, height]) => {
@@ -116,20 +128,30 @@ describe("Video templates", () => {
         h = height / unit;
       expect(layouts).toHaveLength(5);
       for (const layout of layouts) {
-        for (const pos of [-1, layout.position, 1]) {
-          const { x, y, top, scale } = placement(w, h, layout, pos);
-          expect(Math.abs(y) + 185 * scale).toBeLessThan(-top - 29);
-          const start =
-            layout.align === "left"
-              ? x
-              : x - (layout.align === "right" ? 556 : 315) * scale;
-          const end =
-            layout.align === "right"
-              ? x
-              : x + (layout.align === "left" ? 556 : 315) * scale;
-          expect(start).toBeGreaterThan(-w / 2 + 25);
-          expect(end).toBeLessThan(w / 2 - 25);
-        }
+        for (const zoom of [0.4, 1, 1.6])
+          for (const horizontal of [-1, 0, 1])
+            for (const pos of [-1, layout.position, 1]) {
+              const { x, y, top, scale, limitX, limitY } = placement(
+                w,
+                h,
+                layout,
+                { scale: zoom, x: horizontal, y: pos },
+              );
+              expect(limitX).toBeGreaterThan(0);
+              expect(limitY).toBeGreaterThan(0);
+              expect(y).toBe(limitY * pos);
+              expect(Math.abs(y) + 185 * scale).toBeLessThan(-top - 29);
+              const start =
+                layout.align === "left"
+                  ? x
+                  : x - (layout.align === "right" ? 556 : 315) * scale;
+              const end =
+                layout.align === "right"
+                  ? x
+                  : x + (layout.align === "left" ? 556 : 315) * scale;
+              expect(start).toBeGreaterThan(-w / 2 + 25);
+              expect(end).toBeLessThan(w / 2 - 25);
+            }
       }
     },
   );

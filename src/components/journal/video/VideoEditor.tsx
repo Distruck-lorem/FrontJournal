@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
+  AudioLines,
   Download,
   Film,
   Pause,
@@ -22,6 +23,7 @@ import {
   formats,
   layouts,
   palettes,
+  placement,
   introDuration,
   type Design,
 } from "./frame";
@@ -38,7 +40,8 @@ import {
   type MusicPiece,
 } from "./timeline";
 import { TrackEditor } from "./TrackEditor";
-import { drawPnl } from "./pnl";
+import { amountFont, defaultStyle, drawPnl, type PnlStyle } from "./pnl";
+import { PnlControls, useLocalFonts } from "./PnlControls";
 import { ClipList } from "./ClipList";
 import "./video.css";
 
@@ -48,7 +51,7 @@ function positionMedia(el: HTMLMediaElement | null, time: number) {
 }
 
 const defaultFraming = { zoom: 1, panX: 0, panY: 0 };
-type MediaFile = { url: string; name: string; file: File };
+type MediaFile = { url: string; name: string; file: File; extracted?: boolean };
 
 function useVolume(initial: number) {
   const [level, setLevel] = useState(initial);
@@ -101,7 +104,7 @@ function TemplateSample({
   design,
   layout,
 }: {
-  design: Design;
+  design: Pick<Design, "recap" | "accent" | "startColor">;
   layout: Design["layout"];
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -118,8 +121,16 @@ function TemplateSample({
       );
       drawPnl(
         ctx,
-        { ...design, background: "glow", layout, graph: false, details: false },
-        design.countSeconds + 1,
+        {
+          ...design,
+          countSeconds: 1,
+          background: "glow",
+          layout,
+          style: defaultStyle(layout),
+          graph: false,
+          details: false,
+        },
+        2,
         1,
       );
       ctx.restore();
@@ -211,9 +222,28 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
   const [accent, setAccent] = useState<string>(palettes[0][2]);
   const [graph, setGraph] = useState(false);
   const [details, setDetails] = useState(false);
-  const [position, setPosition] = useState(0);
+  const [styles, setStyles] = useState<
+    Partial<Record<Design["layout"]["id"], PnlStyle>>
+  >({});
+  const style = useMemo(
+    () => styles[layout.id] ?? defaultStyle(layout),
+    [layout, styles],
+  );
+  const customFonts = useLocalFonts();
+  const drag = useRef<{
+    id: number;
+    left: number;
+    top: number;
+    x: number;
+    y: number;
+    dx: number;
+    dy: number;
+  } | null>(null);
   const [shade, setShade] = useState(45);
   const [song, setSong] = useState<MediaFile | null>(null);
+  const extraction = useRef<AbortController | null>(null);
+  const [percent, setPercent] = useState<number | null>(null);
+  const extracting = percent !== null;
   const [songLength, setSongLength] = useState(0);
   const [songStart, setSongStart] = useState(0);
   const [edits, setEdits] = useState<MusicPiece[] | null>(null);
@@ -264,7 +294,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
         accent,
         graph,
         details,
-        position,
+        style,
         shade,
         background,
         layout,
@@ -280,7 +310,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       accent,
       graph,
       details,
-      position,
+      style,
       shade,
       background,
       layout,
@@ -291,7 +321,52 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       startColor,
     ],
   );
+  // Keep all five thumbnails stable while dragging the overlay.
+  const sampleDesign = useMemo(
+    () => recap && { recap, accent, startColor },
+    [recap, accent, startColor],
+  );
   const [width, height] = formats[ratio];
+  const unit = Math.min(width, height) / 720;
+  const bounds = placement(width / unit, height / unit, layout, style);
+  const font = amountFont(style, layout.size);
+  function updateStyle(patch: Partial<PnlStyle>) {
+    setStyles((prev) => ({
+      ...prev,
+      [layout.id]: { ...(prev[layout.id] ?? defaultStyle(layout)), ...patch },
+    }));
+    if (trimPreview || elapsed.current < introTime + 0.35)
+      seek(introTime + countSeconds + 0.25);
+  }
+  function startDrag(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (!ready || recording || result || !event.isPrimary || event.button !== 0)
+      return;
+    const target = event.currentTarget;
+    const box = target.getBoundingClientRect();
+    const pixels = Math.min(box.width, box.height) / 720;
+    target.setPointerCapture(event.pointerId);
+    drag.current = {
+      id: event.pointerId,
+      left: event.clientX,
+      top: event.clientY,
+      x: style.x,
+      y: style.y,
+      dx: bounds.limitX * pixels,
+      dy: bounds.limitY * pixels,
+    };
+    setPlaying(false);
+    if (trimPreview || elapsed.current < introTime + 0.35)
+      seek(introTime + countSeconds + 0.25);
+  }
+  function movePnl(event: React.PointerEvent<HTMLCanvasElement>) {
+    const d = drag.current;
+    if (!d || d.id !== event.pointerId || recording) return;
+    const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+    updateStyle({
+      x: clamp(d.x + (event.clientX - d.left) / d.dx),
+      y: clamp(d.y + (event.clientY - d.top) / d.dy),
+    });
+  }
 
   useEffect(() => {
     const node = dialog.current!;
@@ -305,6 +380,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     document.addEventListener("visibilitychange", interrupt);
     return () => {
       document.removeEventListener("visibilitychange", interrupt);
+      extraction.current?.abort();
       job.current?.abort();
       job.current = null;
       mixer.current?.close();
@@ -331,7 +407,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
         offset: 0,
         end: 0,
         framing: defaultFraming,
-        muted: false,
+        muted: !!song?.extracted,
       };
     });
     setError("");
@@ -343,6 +419,63 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     setPlaying(true);
     seek(0);
   }
+  function attachSong(next: File, extracted = false, at = 0, span?: number) {
+    seek(at);
+    setSongLength(0);
+    setSongStart(0);
+    setEdits(span !== undefined ? [{ at, offset: 0, span }] : null);
+    setActiveSong(0);
+    setSongVolume(songVolume || 50);
+    setSong({
+      file: next,
+      url: URL.createObjectURL(next),
+      name: next.name,
+      extracted,
+    });
+    setPlaying(true);
+  }
+
+  async function separate(source: File, clip?: Clip) {
+    if (extraction.current || job.current) return;
+    if (
+      song &&
+      !window.confirm(
+        "Ganti trek musik dan potongannya dengan audio dari video ini?",
+      )
+    )
+      return;
+    if (!prepareAudio()) return;
+    const controller = new AbortController();
+    extraction.current = controller;
+    const { signal } = controller;
+    setPlaying(false);
+    setError("");
+    setPercent(0);
+    try {
+      const { extractAudio } = await import("./extractAudio");
+      signal.throwIfAborted();
+      const trim = clip ? { start: clip.offset, end: clip.end } : undefined;
+      const wav = await extractAudio(source, trim, signal, setPercent);
+      signal.throwIfAborted();
+      if (clip) patch(selected, { muted: true });
+      else if (clips.length) setClipEnabled(false);
+      const start = (once[selected]?.start ?? 0) / fps;
+      if (clip && clips.length > 1 && start < duration) {
+        attachSong(wav, true, start, clip.end - clip.offset);
+      } else attachSong(wav, true);
+    } catch (error) {
+      if (!signal.aborted)
+        setError(
+          error instanceof Error
+            ? error.message
+            : "Audio gagal dipisahkan. Coba video lain.",
+        );
+    } finally {
+      extraction.current = null;
+      setPercent(null);
+    }
+  }
+
   function patch(index: number, changes: Partial<Clip>) {
     setClips((prev) =>
       prev.map((c, i) => (i === index ? { ...c, ...changes } : c)),
@@ -375,6 +508,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     const url = clips[index].url;
     URL.revokeObjectURL(url);
     urls.current.delete(url);
+    if (auto && song?.extracted) setManual(duration);
     setClips(next);
     setSelected(
       Math.max(
@@ -493,6 +627,21 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
   useEffect(() => {
     if (!recording && !result && ready) paintPreview();
   }, [design, ratio, recording, result, ready, trimTime]);
+  useEffect(() => {
+    if (!ready || recording || result) return;
+    let active = true;
+    void document.fonts
+      .load(font, "0123456789")
+      .then(() => {
+        if (active) paintPreview();
+      })
+      .catch(() => {
+        if (active) setError("Font gagal dimuat. Coba pilih font lain.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [font, ready, recording, result]);
 
   const pausedTime = playing ? 0 : clock;
   const hasRecap = !!recap;
@@ -637,7 +786,8 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
 
   async function exportClip() {
     const target = canvas.current;
-    if (!target || !design || !ready || job.current) return;
+    if (!target || !design || !ready || job.current || extraction.current)
+      return;
     const controller = new AbortController();
     job.current = controller;
     setRecording(true);
@@ -647,7 +797,10 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     videos.current?.querySelectorAll("video").forEach((v) => v.pause());
     music.current?.pause();
     try {
-      const { recordVideo } = await import("./record");
+      const [{ recordVideo }] = await Promise.all([
+        import("./record"),
+        document.fonts.load(font, "0123456789"),
+      ]);
       controller.signal.throwIfAborted();
       const { blob, hasAudio } = await recordVideo({
         design,
@@ -741,6 +894,15 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                 width={width}
                 height={height}
                 hidden={!!result}
+                style={{
+                  cursor: recording ? "default" : "move",
+                  touchAction: "none",
+                }}
+                onPointerDown={startDrag}
+                onPointerMove={movePnl}
+                onLostPointerCapture={(e) => {
+                  if (drag.current?.id === e.pointerId) drag.current = null;
+                }}
                 aria-label={"Pratinjau " + recap.kind + " " + recap.amount}
               />
               {result && (
@@ -856,41 +1018,43 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
             )}
           </div>
           {!result && !recording && (
-            <TrackEditor
-              clips={custom ? clips : []}
-              once={custom ? once : []}
-              duration={duration}
-              clock={clock}
-              playing={playing}
-              selected={selected}
-              select={setSelected}
-              activeSong={activeSong}
-              selectSong={setActiveSong}
-              pieces={pieces}
-              song={song?.file}
-              length={songLength}
-              setPieces={(items) => {
-                if (!items.length) {
-                  setSong(null);
-                  setSongStart(0);
-                  setSongLength(0);
-                  setEdits(null);
-                  setActiveSong(null);
-                } else setEdits(items);
-              }}
-              seek={(time) => {
-                setPlaying(false);
-                seek(time);
-              }}
-              move={move}
-              trim={(index, start, end, showEnd) =>
-                trim(start, end, showEnd, index)
-              }
-              split={splitClip}
-              remove={remove}
-              addVideo={() => videoPicker.current?.click()}
-              addSong={() => songPicker.current?.click()}
-            />
+            <div style={{ display: "contents" }} inert={extracting}>
+              <TrackEditor
+                clips={custom ? clips : []}
+                once={custom ? once : []}
+                duration={duration}
+                clock={clock}
+                playing={playing}
+                selected={selected}
+                select={setSelected}
+                activeSong={activeSong}
+                selectSong={setActiveSong}
+                pieces={pieces}
+                song={song?.file}
+                length={songLength}
+                setPieces={(items) => {
+                  if (!items.length) {
+                    setSong(null);
+                    setSongStart(0);
+                    setSongLength(0);
+                    setEdits(null);
+                    setActiveSong(null);
+                  } else setEdits(items);
+                }}
+                seek={(time) => {
+                  setPlaying(false);
+                  seek(time);
+                }}
+                move={move}
+                trim={(index, start, end, showEnd) =>
+                  trim(start, end, showEnd, index)
+                }
+                split={splitClip}
+                remove={remove}
+                addVideo={() => videoPicker.current?.click()}
+                addSong={() => songPicker.current?.click()}
+              />
+            </div>
           )}
           <section className="fv-controls">
             {result ? (
@@ -921,7 +1085,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
               </div>
             ) : (
               <>
-                <fieldset disabled={recording}>
+                <fieldset disabled={recording || extracting}>
                   <h3>Hasil jurnal</h3>
                   <div className="fv-row">
                     {Object.entries({
@@ -999,7 +1163,6 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                         aria-pressed={layout.id === option.id}
                         onClick={() => {
                           setLayout(option);
-                          setPosition(option.position);
                           seek(
                             playing
                               ? introTime
@@ -1007,8 +1170,11 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                           );
                         }}
                       >
-                        {design && (
-                          <TemplateSample design={design} layout={option} />
+                        {sampleDesign && (
+                          <TemplateSample
+                            design={sampleDesign}
+                            layout={option}
+                          />
                         )}
                         {option.label}
                       </button>
@@ -1034,17 +1200,14 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                       </label>
                     )}
                   </div>
-                  <label>
-                    Posisi P&L
-                    <input
-                      type="range"
-                      min={-1}
-                      max={1}
-                      step={0.01}
-                      value={position}
-                      onChange={(e) => setPosition(+e.target.value)}
-                    />
-                  </label>
+                  <PnlControls
+                    key={layout.id}
+                    style={style}
+                    maxScale={bounds.maxScale}
+                    change={updateStyle}
+                    reset={() => updateStyle(defaultStyle(layout))}
+                    custom={customFonts}
+                  />
                   <div className="fv-intro">
                     <label>
                       <input
@@ -1382,22 +1545,43 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                           if (!next) return;
                           setError("");
                           if (!prepareAudio()) return;
-                          seek(0);
-                          setSongLength(0);
-                          setSongStart(0);
-                          setEdits(null);
-                          setActiveSong(0);
-                          setSongVolume(songVolume || 50);
-                          setSong({
-                            file: next,
-                            url: URL.createObjectURL(next),
-                            name: next.name,
-                          });
-                          setPlaying(true);
+                          attachSong(next);
                         }}
                       />
                     </label>
                   </div>
+                  <div className="fv-row fv-extract">
+                    {custom && file && (
+                      <button
+                        type="button"
+                        disabled={!loaded}
+                        onClick={() => separate(file.file, file)}
+                      >
+                        <AudioLines size={15} />
+                        Pisahkan audio
+                      </button>
+                    )}
+                    <label className="fv-file">
+                      <Upload size={14} />
+                      {custom ? "Dari video lain" : "Ambil audio dari video"}
+                      <input
+                        type="file"
+                        accept="video/*"
+                        aria-label="Ambil audio dari video"
+                        onChange={(e) => {
+                          const source = e.target.files?.[0];
+                          e.target.value = "";
+                          if (source) void separate(source);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {custom && file && (
+                    <p>
+                      Pisahkan suara klip {selected + 1} sesuai potongan. Klip
+                      ini otomatis dibisukan agar suara tidak dobel.
+                    </p>
+                  )}
                   {custom && (
                     <>
                       <label className="fv-sound-switch">
@@ -1405,20 +1589,20 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                           type="checkbox"
                           role="switch"
                           aria-label="Suara asli video"
-                          checked={clipEnabled && clipVolume > 0}
+                          checked={useClipAudio}
                           onChange={(e) => {
                             const on = e.target.checked;
                             if (on && !prepareAudio()) return;
                             if (on && !clipVolume) setClipVolume(restoreClip);
+                            if (on && clips.every((c) => c.muted))
+                              patch(selected, { muted: false });
                             setClipEnabled(on);
                           }}
                         />
                         Suara asli video{" "}
-                        <b>
-                          {clipEnabled && clipVolume > 0 ? "Aktif" : "Mati"}
-                        </b>
+                        <b>{useClipAudio ? "Aktif" : "Mati"}</b>
                       </label>
-                      {clipEnabled && (
+                      {clipEnabled && clips.some((c) => !c.muted) && (
                         <Volume
                           label="Suara video"
                           volume={clipVolume}
@@ -1447,6 +1631,22 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                           <X size={15} />
                         </button>
                       </div>
+                      {song.extracted && (
+                        <div className="fv-wav">
+                          <p>
+                            Audio tetap ada saat video dihapus. Suara klip baru
+                            otomatis mati.
+                          </p>
+                          <a
+                            download={song.name}
+                            href={song.url}
+                            title="Unduh audio hasil pemisahan sebelum edit timeline"
+                          >
+                            <Download size={14} />
+                            Unduh WAV
+                          </a>
+                        </div>
+                      )}
                       <Volume
                         label="Musik"
                         volume={songVolume}
@@ -1536,6 +1736,17 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                   </div>
                 </fieldset>
                 <div className="fv-bottom">
+                  {extracting && (
+                    <div className="fv-intro">
+                      <span role="status">Memisahkan audio · {percent}%</span>
+                      <button
+                        type="button"
+                        onClick={() => extraction.current?.abort()}
+                      >
+                        Batalkan
+                      </button>
+                    </div>
+                  )}
                   <p>
                     {recording
                       ? "Merender MP4 60 fps. Biarkan tab ini terbuka."
@@ -1549,7 +1760,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                   ) : (
                     <button
                       className="fv-export"
-                      disabled={!ready}
+                      disabled={!ready || extracting}
                       onClick={exportClip}
                     >
                       <Download size={17} /> Ekspor video MP4
