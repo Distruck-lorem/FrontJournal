@@ -17,6 +17,7 @@ import { canGroupImport } from "@/lib/import-group";
 import type { JournalAccount, JournalTrade } from "@/types/journal";
 import { formatUsd, formatNyTime } from "./formatters";
 import { ImportGroupDialog } from "./ImportGroupDialog";
+import { MergeDuplicates, mergeCandidates } from "./MergeDuplicates";
 import { useDragSelection } from "./useDragSelection";
 
 type Props = { rows: JournalTrade[]; refresh: () => Promise<void> };
@@ -173,15 +174,18 @@ export function BulkTrades({
   accounts,
   refresh,
 }: Props & { accounts: JournalAccount[] }) {
-  const [open, setOpen] = useState<"bulk" | "duplicates" | null>(null);
+  const [open, setOpen] = useState<"bulk" | "duplicates" | "combine" | null>(
+    null,
+  );
   const matches = useMemo(() => journalDuplicates(rows), [rows]);
+  const candidates = useMemo(() => mergeCandidates(matches), [matches]);
   return (
     <>
       {!!matches.length && (
         <button
           type="button"
           className="liquid-pill fj-filter-btn ig-alert"
-          onClick={() => setOpen("duplicates")}
+          onClick={() => setOpen(candidates.length ? "combine" : "duplicates")}
         >
           Cek duplikat · {matches.length} pasang
         </button>
@@ -194,20 +198,45 @@ export function BulkTrades({
       >
         <ListChecks size={15} /> Pilih banyak
       </button>
-      {open && (
-        <Selection
-          matches={open === "duplicates" ? matches : undefined}
-          rows={rows}
-          refresh={refresh}
+      {open === "combine" ? (
+        <MergeDuplicates
           accounts={accounts}
+          candidates={candidates}
+          total={matches.length}
           close={() => setOpen(null)}
+          showDelete={() => setOpen("duplicates")}
+          save={(pairs) =>
+            commit(
+              "/api/trades/merge",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ pairs }),
+              },
+              refresh,
+            )
+          }
         />
+      ) : (
+        open && (
+          <Selection
+            mergeCount={candidates.length}
+            showMerge={() => setOpen("combine")}
+            matches={open === "duplicates" ? matches : undefined}
+            rows={rows}
+            refresh={refresh}
+            accounts={accounts}
+            close={() => setOpen(null)}
+          />
+        )
       )}
     </>
   );
 }
 
 function Selection({
+  mergeCount,
+  showMerge,
   matches,
   rows,
   accounts,
@@ -216,6 +245,8 @@ function Selection({
 }: Props & {
   accounts: JournalAccount[];
   close: () => void;
+  mergeCount: number;
+  showMerge: () => void;
   matches?: ReturnType<typeof journalDuplicates>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -325,7 +356,15 @@ function Selection({
           Trade yang tercantum di bawah, termasuk catatan dan lampirannya, akan
           dihapus permanen. Entry lain tetap tersimpan.
         </p>
-      ) : matches ? null : (
+      ) : matches ? (
+        mergeCount > 0 && (
+          <div className="ig-pick-tools ig-pair-actions">
+            <button type="button" onClick={showMerge}>
+              Gabungkan manual + CSV · {mergeCount}
+            </button>
+          </div>
+        )
+      ) : (
         <>
           <label className="jb-find">
             <Search size={16} />

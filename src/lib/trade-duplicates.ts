@@ -5,7 +5,6 @@ type Row = Pick<
   JournalTrade,
   | "accountId"
   | "symbol"
-  | "direction"
   | "contracts"
   | "netPnl"
   | "entryPrice"
@@ -13,9 +12,19 @@ type Row = Pick<
   | "entryTime"
   | "exitTime"
   | "externalHash"
-  | "status"
   | "importGroupId"
->;
+> & { direction: string; status: string };
+export const MAX_MERGE_PAIRS = 25;
+
+export function canMergePair(manual: Row, csv: Row) {
+  return (
+    tradeSource(manual) === "Manual" &&
+    tradeSource(csv) === "CSV" &&
+    csv.entryPrice != null &&
+    csv.exitPrice != null &&
+    pairs([manual], [csv], false).length === 1
+  );
+}
 const ny = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
 const hour = 3600000;
 const cents = (value: number) => Math.round(value * 100);
@@ -27,6 +36,14 @@ export function tradeSource(t: Row) {
 }
 function compare(a: Row, b: Row) {
   if (a.externalHash && a.externalHash === b.externalHash) return null;
+  // A partially merged Multi Trade can have several entries with the same
+  // result. Do not pair an already reconciled CSV row with its own sibling.
+  if (
+    a.importGroupId &&
+    a.importGroupId === b.importGroupId &&
+    tradeSource(a) !== tradeSource(b)
+  )
+    return null;
   const delta = Date.parse(a.entryTime) - Date.parse(b.entryTime);
   if (!Number.isFinite(delta) || Math.abs(delta) > 24 * hour) return null;
   const diff = Math.abs(cents(a.netPnl) - cents(b.netPnl));

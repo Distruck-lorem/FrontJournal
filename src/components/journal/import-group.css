@@ -93,6 +93,105 @@
 .ig-compare section + section {
   margin-top: 12px;
 }
+.ig-modal.ig-bulk .ig-pair-actions {
+  margin: 12px 16px 0;
+}
+.ig-modal.ig-merge header {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.ig-modal.ig-merge header > div {
+  min-width: 0;
+}
+.ig-merge header button {
+  flex-shrink: 0;
+}
+.ig-pairs > p {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  margin: 0 3px 12px;
+}
+.ig-pairs > p b,
+.ig-pair-data:nth-child(3) {
+  color: var(--jb-accent);
+}
+.ig-pair {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  padding: 14px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.ig-pair + .ig-pair {
+  margin-top: 10px;
+}
+.ig-pair:has(input:enabled) {
+  cursor: pointer;
+}
+.ig-pair:has(input:checked),
+.ig-pair:not(:has(input)) {
+  border-color: #83baff75;
+  background: linear-gradient(120deg, #80b6ff14, #80b6ff04);
+}
+.ig-pair-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 5px 10px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--glass-border);
+}
+.ig-pair-head input {
+  accent-color: #a4caff;
+  width: 16px;
+  height: 16px;
+}
+.ig-pair-head small {
+  grid-column: 1 / -1;
+  color: light-dark(#875310, #f7cc94);
+}
+.ig-pair-head:not(:has(input)) strong {
+  grid-column: 1 / -1;
+}
+.ig-pair-data {
+  display: grid;
+  grid-template-columns: 62px 1fr auto;
+  gap: 8px;
+}
+.ig-pair-data small {
+  font-size: 11px;
+}
+.ig-pair .ig-pair-note {
+  margin-top: 3px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (max-width: 520px) {
+  .ig-pair {
+    padding: 10px;
+    font-size: 12px;
+  }
+  .ig-pair-head small {
+    width: 100%;
+  }
+  .ig-pair-data {
+    grid-template-columns: 1fr auto;
+    gap: 2px;
+  }
+  .ig-pair-data span:first-child small {
+    display: inline;
+    margin-left: 5px;
+  }
+  .ig-pair-data span:nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
 .ig-compare section > small {
   margin: 4px 0 12px;
 }
