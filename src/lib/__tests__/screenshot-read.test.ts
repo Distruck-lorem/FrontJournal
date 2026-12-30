@@ -3,14 +3,25 @@ const mocks = vi.hoisted(() => ({
   user: vi.fn(),
   read: vi.fn(),
   where: vi.fn(),
+  upload: vi.fn(),
+  insert: vi.fn(),
 }));
 vi.mock("@/lib/auth/server", () => ({ requireUser: mocks.user }));
-vi.mock("@/lib/storage", () => ({ downloadScreenshotObject: mocks.read }));
+vi.mock("@/lib/storage", () => ({
+  downloadScreenshotObject: mocks.read,
+  uploadScreenshotObject: mocks.upload,
+  getScreenshotPresignedUrl: async () => "signed",
+  isObjectStorageConfigured: () => true,
+}));
 vi.mock("@/db", () => ({
   db: {
     select: () => ({
-      from: () => ({ innerJoin: () => ({ where: mocks.where }) }),
+      from: () => ({
+        where: mocks.where,
+        innerJoin: () => ({ where: mocks.where }),
+      }),
     }),
+    insert: () => ({ values: mocks.insert }),
   },
   trades: { id: "trade", userId: "owner" },
   tradeScreenshots: {
@@ -24,7 +35,7 @@ vi.mock("drizzle-orm", () => ({
   eq: (a: string, b: string) => [a, b],
   and: (...filters: unknown[]) => filters,
 }));
-import { GET } from "@/app/api/screenshots/route";
+import { GET, POST } from "@/app/api/screenshots/route";
 const id = "30000000-0000-4000-8000-000000000001";
 const trade = "40000000-0000-4000-8000-000000000002";
 const request = (key = id) =>
@@ -65,4 +76,35 @@ it("streams private images without caching and rejects non-image objects", async
   expect((await GET(request())).status).toBe(415);
   mocks.read.mockResolvedValueOnce({ type: "image/jpeg", size: 9000000 });
   expect((await GET(request())).status).toBe(413);
+});
+
+it("stores takeaway copies separately with matching filenames for a shared photo", async () => {
+  mocks.insert.mockImplementation((row) => ({ returning: async () => [row] }));
+  async function upload(tradeId: string, body: string) {
+    mocks.where.mockResolvedValueOnce([{ id: tradeId }]);
+    const data = new FormData();
+    data.set("file", new File([body], "chart.png", { type: "image/png" }));
+    data.set("tradeId", tradeId);
+    data.set("stage", "TAKEAWAY");
+    const response = await POST(
+      new Request("https://example.com/api/screenshots", {
+        method: "POST",
+        body: data,
+      }),
+    );
+    const { screenshot } = await response.json();
+    expect(screenshot).toMatchObject({
+      tradeId,
+      userId: "viewer",
+      stage: "TAKEAWAY",
+    });
+    expect(
+      screenshot.storageKey.startsWith("viewer/" + tradeId + "/takeaway-"),
+    ).toBe(true);
+    return screenshot.storageKey.split("/").pop();
+  }
+  const first = await upload(trade, "same");
+  expect(await upload(id, "same")).toEqual(first);
+  expect(await upload(id, "different")).not.toEqual(first);
+  expect(mocks.upload).toHaveBeenCalledTimes(3);
 });

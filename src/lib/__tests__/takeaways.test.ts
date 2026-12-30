@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { demoSource } from "../ai/demo";
-import { groupTakeaways, takeawayText } from "../takeaways";
+import {
+  groupPhotos,
+  groupTakeaways,
+  splitAttachments,
+  takeawayText,
+} from "../takeaways";
 import { takeawaySchema } from "../takeaway-schema";
 import type { JournalTrade } from "@/types/journal";
 
@@ -14,6 +19,44 @@ function trade(i: number, patch: Partial<JournalTrade> = {}) {
   } as JournalTrade;
 }
 describe("Important Takeaways", () => {
+  it("keeps photos out of calendar and AI chart lists, preserving legacy stages", () => {
+    const chart = { stage: "ENTRY" };
+    const photo = { stage: "TAKEAWAY" };
+    const legacy = { stage: "other" };
+    expect(splitAttachments([chart, photo, legacy])).toEqual({
+      screenshots: [chart, legacy],
+      takeawayPhotos: [photo],
+    });
+    expect(splitAttachments([photo]).screenshots).toHaveLength(0);
+  });
+  it("shows shared photos once, keeps individual photos, and skips disabled entries", () => {
+    const photo = {
+      stage: "TAKEAWAY",
+      id: "a",
+      tradeId: "one",
+      storageKey: "one/takeaway-1/same.png",
+      caption: null,
+      url: null,
+    };
+    const second = {
+      ...photo,
+      id: "b",
+      tradeId: "two",
+      storageKey: "two/takeaway-2/same.png",
+    };
+    const other = {
+      ...second,
+      id: "c",
+      storageKey: "two/takeaway-3/other.png",
+    };
+    const one = trade(0, { takeawayPhotos: [photo] });
+    const two = trade(1, { takeawayPhotos: [second, other] });
+    expect(groupPhotos([one, two])).toEqual([photo, other]);
+    expect(groupPhotos([one, { ...two, importantTakeaway: false }])).toEqual([
+      photo,
+    ]);
+    expect(groupPhotos([trade(0)])).toEqual([]);
+  });
   it("excludes disabled and legacy trades and sorts by newest without mutating history", () => {
     const history = [
       trade(0),

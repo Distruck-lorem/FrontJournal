@@ -7,7 +7,7 @@
   border-radius: 18px;
   color: var(--ink-primary);
 }
-.field button,
+.field > button,
 .tools,
 .tools label,
 .empty button,
@@ -24,7 +24,7 @@
 .card summary {
   cursor: pointer;
 }
-.field button {
+.field > button {
   width: 100%;
   padding: 18px;
   text-align: left;
@@ -45,9 +45,189 @@
 }
 .field label {
   display: block;
-  padding: 0 18px 18px;
   font-size: 12px;
   font-weight: 550;
+}
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 35%);
+  gap: 16px;
+  padding: 0 18px 18px;
+}
+.upload {
+  padding: 12px;
+  border: 1px dashed var(--input-border);
+  border-radius: 14px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.upload > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  gap: 7px;
+  background: var(--fj-action);
+  color: var(--cta-solid-ink);
+  font-weight: 600;
+  padding: 9px;
+  border-radius: 10px;
+  margin: 8px 0;
+}
+.thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.thumbs > div {
+  position: relative;
+}
+.thumbs img {
+  width: 100%;
+  aspect-ratio: 1.25;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.thumbs button,
+.viewer > button,
+.controls button,
+.enlarge svg {
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 72%);
+  color: white;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+}
+.thumbs button,
+.viewer > button,
+.enlarge svg {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+}
+.thumbs button {
+  width: 24px;
+  height: 24px;
+  top: 3px;
+  right: 3px;
+}
+.lesson {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
+  gap: clamp(12px, 2vw, 30px);
+  align-items: start;
+  margin-top: 14px;
+}
+.lesson p:first-child {
+  margin-top: 0;
+}
+.gallery {
+  order: 1;
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--glass-border);
+  background: rgb(0 0 0 / 22%);
+}
+.enlarge {
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
+}
+.enlarge img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 330px;
+  object-fit: contain;
+}
+.enlarge svg {
+  padding: 8px;
+  pointer-events: none;
+}
+.controls {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgb(0 0 0 / 78%);
+  color: white;
+  border-radius: 24px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.controls button {
+  background: transparent;
+}
+.controls button:hover,
+.viewer > button:hover {
+  color: #afceff;
+}
+.viewer {
+  position: fixed;
+  margin: auto;
+  background: transparent;
+  max-width: 96vw;
+  max-height: 96dvh;
+  padding-block: 48px;
+}
+.viewer::backdrop {
+  background: rgb(0 0 0 / 90%);
+}
+.viewer img {
+  max-width: 96vw;
+  max-height: calc(96dvh - 96px);
+  object-fit: contain;
+}
+.viewer > button {
+  right: 0;
+  background: rgb(255 255 255 / 15%);
+}
+@media (max-width: 640px) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lesson {
+    display: block;
+  }
+  .lesson::after {
+    content: "";
+    display: block;
+    clear: both;
+  }
+  .gallery {
+    float: right;
+    width: 42%;
+    margin: 0 0 8px 12px;
+  }
+  .enlarge img {
+    aspect-ratio: 1;
+  }
+  .gallery > .controls {
+    position: static;
+    transform: none;
+    justify-content: space-evenly;
+    gap: 0;
+    border-radius: 0;
+    font-size: 10px;
+  }
+  .gallery > .controls button {
+    width: 25px;
+  }
+  .enlarge svg {
+    width: 24px;
+    height: 24px;
+    padding: 5px;
+    top: 4px;
+    right: 4px;
+  }
 }
 .field textarea {
   display: block;

@@ -2,7 +2,8 @@
 
 import { TradeTagPicker } from "./TradeTagPicker";
 import { TakeawayField } from "./TakeawayField";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { photoUrl, splitAttachments, TAKEAWAY_STAGE } from "@/lib/takeaways";
 import { MultiTrade, TradeMode } from "./MultiTrade";
 import {
   blankResult,
@@ -192,11 +193,25 @@ function TradeForm({
   const [queuedFiles, setQueuedFiles] = useState<
     Array<{ file: File; previewUrl: string; stage: string }>
   >([]);
+  const [removedPhotos, setRemovedPhotos] = useState<string[]>([]);
+  const { screenshots: queuedCharts, takeawayPhotos: queuedPhotos } =
+    splitAttachments(queuedFiles);
+  const previewUrls = useRef(new Set<string>());
+  useEffect(() => {
+    const urls = previewUrls.current;
+    return () => urls.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
+  function removeQueued(url: string) {
+    URL.revokeObjectURL(url);
+    previewUrls.current.delete(url);
+    setQueuedFiles((prev) => prev.filter((item) => item.previewUrl !== url));
+  }
   const [uploadStage, setUploadStage] = useState("ENTRY");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<{
     accountId: string;
     pending: { tradeId: string; file: File; stage: string }[];
+    deletions: string[];
   } | null>(null);
   const [uploadingScreen, setUploadingScreen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -424,11 +439,27 @@ function TradeForm({
     return data.screenshot as JournalScreenshot;
   }
 
-  async function handleIncomingFiles(files: FileList | File[]) {
+  async function handleIncomingFiles(
+    files: FileList | File[],
+    stage = uploadStage,
+  ) {
     const arr = Array.from(files).filter((f) => f.type.startsWith("image/"));
     if (arr.length === 0) return;
 
-    if (editingTrade) {
+    if (stage === TAKEAWAY_STAGE) {
+      if (
+        arr.some(
+          (file) =>
+            !/^image\/(png|jpeg|webp|gif)$/.test(file.type) ||
+            file.size > 4 * 1024 * 1024,
+        )
+      ) {
+        setError("Pilih foto PNG, JPG, WebP, atau GIF hingga 4 MB per foto.");
+        return;
+      }
+      setError(null);
+    }
+    if (editingTrade && stage !== TAKEAWAY_STAGE) {
       setUploadingScreen(true);
       setError(null);
       try {
@@ -436,7 +467,7 @@ function TradeForm({
           const uploaded = await uploadSingleFileToTrade(
             editingTrade.id,
             f,
-            uploadStage,
+            stage,
           );
           setExistingScreenshots((prev) => [...prev, uploaded]);
         }
@@ -452,8 +483,9 @@ function TradeForm({
       const mapped = arr.map((file) => ({
         file,
         previewUrl: URL.createObjectURL(file),
-        stage: uploadStage,
+        stage,
       }));
+      mapped.forEach(({ previewUrl }) => previewUrls.current.add(previewUrl));
       setQueuedFiles((prev) => [...prev, ...mapped]);
     }
   }
@@ -471,7 +503,12 @@ function TradeForm({
     }
     if (imageFiles.length > 0) {
       e.preventDefault();
-      void handleIncomingFiles(imageFiles);
+      const inTakeaway =
+        e.target instanceof Element && e.target.closest("[data-takeaway]");
+      void handleIncomingFiles(
+        imageFiles,
+        inTakeaway ? TAKEAWAY_STAGE : uploadStage,
+      );
     }
   }
 
@@ -498,24 +535,38 @@ function TradeForm({
   // Once committed, retry just the remaining uploads, never the trade insert.
   async function finishSave(batch: NonNullable<typeof saved>) {
     const pending = batch.pending.slice();
+    const deletions = batch.deletions.slice();
     try {
       while (pending.length > 0) {
         const next = pending[0];
         await uploadSingleFileToTrade(next.tradeId, next.file, next.stage);
         pending.shift();
       }
+      while (deletions.length) {
+        const res = await fetch(
+          `/api/screenshots?id=${encodeURIComponent(deletions[0])}`,
+          {
+            method: "DELETE",
+          },
+        );
+        if (!res.ok && res.status !== 404)
+          throw new Error("Gagal menghapus foto");
+        deletions.shift();
+      }
       await onSaved(batch.accountId);
       onClose();
     } catch {
-      setSaved({ ...batch, pending });
+      setSaved({ ...batch, pending, deletions });
       setError(
         pending.length
           ? "Trade sudah tersimpan. " +
               pending.length +
               " lampiran belum terunggah."
-          : "Trade sudah tersimpan. Coba muat ulang jurnal.",
+          : deletions.length
+            ? "Trade sudah tersimpan. Penghapusan foto belum selesai. Coba lagi."
+            : "Trade sudah tersimpan. Coba muat ulang jurnal.",
       );
-      if (pending.length) await onSaved(batch.accountId);
+      if (pending.length || deletions.length) await onSaved(batch.accountId);
     }
   }
 
@@ -682,8 +733,12 @@ function TradeForm({
       await finishSave({
         accountId: resolvedAccountId,
         pending: tradeIds.flatMap((tradeId) =>
-          queuedFiles.map((q) => ({ ...q, tradeId })),
+          (importantTakeaway ? queuedFiles : queuedCharts).map((q) => ({
+            ...q,
+            tradeId,
+          })),
         ),
+        deletions: importantTakeaway ? removedPhotos : [],
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Terjadi kesalahan");
@@ -1475,6 +1530,23 @@ function TradeForm({
               note={takeawayNote}
               change={setTakeawayNote}
               shared={multi && !netEdit}
+              addPhotos={(files) =>
+                void handleIncomingFiles(files, TAKEAWAY_STAGE)
+              }
+              photos={[
+                ...(editingTrade?.takeawayPhotos ?? [])
+                  .filter((photo) => !removedPhotos.includes(photo.id))
+                  .map((photo) => ({
+                    id: photo.id,
+                    url: photoUrl(photo),
+                    remove: () => setRemovedPhotos((ids) => [...ids, photo.id]),
+                  })),
+                ...queuedPhotos.map(({ previewUrl }) => ({
+                  id: previewUrl,
+                  url: previewUrl,
+                  remove: () => removeQueued(previewUrl),
+                })),
+              ]}
             />
 
             {/* Neon Object Storage Screenshots */}
@@ -1523,7 +1595,7 @@ function TradeForm({
                 </div>
               )}
 
-              {(existingScreenshots.length > 0 || queuedFiles.length > 0) && (
+              {(existingScreenshots.length > 0 || queuedCharts.length > 0) && (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2">
                   {existingScreenshots.map((sc) => (
                     <div
@@ -1567,9 +1639,9 @@ function TradeForm({
                     </div>
                   ))}
 
-                  {queuedFiles.map((qf, i) => (
+                  {queuedCharts.map((qf) => (
                     <div
-                      key={i}
+                      key={qf.previewUrl}
                       className="liquid-glass-subtle overflow-hidden border-emerald-400/50!"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1587,11 +1659,7 @@ function TradeForm({
                         </span>
                         <button
                           type="button"
-                          onClick={() =>
-                            setQueuedFiles((prev) =>
-                              prev.filter((_, idx) => idx !== i),
-                            )
-                          }
+                          onClick={() => removeQueued(qf.previewUrl)}
                           className="cursor-pointer"
                           style={{ color: "var(--pnl-neg)" }}
                         >
@@ -1636,9 +1704,11 @@ function TradeForm({
               {saving
                 ? "Menyimpan..."
                 : saved
-                  ? saved.pending.length
-                    ? "Ulangi upload"
-                    : "Muat ulang"
+                  ? saved.deletions.length && !saved.pending.length
+                    ? "Ulangi penghapusan"
+                    : saved.pending.length
+                      ? "Ulangi upload"
+                      : "Muat ulang"
                   : multi && !netEdit
                     ? "Simpan " + rows.length + " Trade"
                     : "Simpan Transaksi"}

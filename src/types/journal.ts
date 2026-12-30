@@ -46,7 +46,7 @@ export interface JournalScreenshot {
   id: string;
   tradeId: string;
   storageKey: string;
-  stage: "HTF_BIAS" | "ENTRY" | "EXIT" | "REVIEW" | string;
+  stage: "HTF_BIAS" | "ENTRY" | "EXIT" | "REVIEW" | "TAKEAWAY" | string;
   caption: string | null;
   url: string | null;
 }
@@ -80,6 +80,7 @@ export interface JournalTrade {
   notes: string | null;
   importantTakeaway?: boolean;
   takeawayNote?: string | null;
+  takeawayPhotos?: JournalScreenshot[];
   externalHash?: string | null;
   tagIds: string[];
   screenshots: JournalScreenshot[];

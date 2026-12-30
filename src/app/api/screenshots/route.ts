@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { createHash } from "node:crypto";
+import { TAKEAWAY_STAGE } from "@/lib/takeaways";
 import { and, eq } from "drizzle-orm";
 import { db, trades, tradeScreenshots } from "@/db";
 import { requireUser } from "@/lib/auth/server";
@@ -113,8 +115,11 @@ export async function POST(request: Request) {
   }
 
   const ext = file.type.split("/")[1] || "png";
-  const storageKey = `${user.id}/${trade.id}/${stage.toLowerCase()}-${crypto.randomUUID()}.${ext}`;
   const bytes = new Uint8Array(await file.arrayBuffer());
+  const path = `${user.id}/${trade.id}/${stage.toLowerCase()}-${crypto.randomUUID()}`;
+  const storageKey = stage === TAKEAWAY_STAGE
+    ? `${path}/${createHash("sha256").update(bytes).digest("hex")}.${ext}`
+    : `${path}.${ext}`;
 
   await uploadScreenshotObject(storageKey, bytes, file.type);
 

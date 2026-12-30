@@ -12,7 +12,8 @@ import type {
   JournalPlaybook,
   JournalTrade,
 } from "@/types/journal";
-import { groupTakeaways, takeawayText } from "@/lib/takeaways";
+import { groupPhotos, groupTakeaways, takeawayText } from "@/lib/takeaways";
+import { TakeawayContent } from "./TakeawayPhotos";
 import { formatUsd } from "./formatters";
 import { summarizeEntries, groupMarket } from "./journal-groups";
 import styles from "./Takeaways.module.css";
@@ -121,16 +122,18 @@ export function TakeawaysTab({
               </time>
               <span>{names.get(first.accountId)}</span>
             </header>
-            <p>{takeawayText(first) || "Trade ditandai tanpa catatan."}</p>
-            {first.takeawayNote?.trim() &&
-              first.notes?.trim() &&
-              first.notes.trim() !== first.takeawayNote.trim() &&
-              group.every((t) => t.notes === first.notes) && (
-                <details>
-                  <summary>Catatan jurnal</summary>
-                  <p>{first.notes}</p>
-                </details>
-              )}
+            <TakeawayContent photos={groupPhotos(group)}>
+              <p>{takeawayText(first) || "Trade ditandai tanpa catatan."}</p>
+              {first.takeawayNote?.trim() &&
+                first.notes?.trim() &&
+                first.notes.trim() !== first.takeawayNote.trim() &&
+                group.every((t) => t.notes === first.notes) && (
+                  <details>
+                    <summary>Catatan jurnal</summary>
+                    <p>{first.notes}</p>
+                  </details>
+                )}
+            </TakeawayContent>
             <h3>Riwayat trade</h3>
             <TradeHistory
               group={group}

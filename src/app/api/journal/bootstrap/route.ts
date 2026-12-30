@@ -14,6 +14,7 @@ import { ensureUserWorkspaceSeeded } from "@/lib/seed-defaults";
 import { getScreenshotPresignedUrl } from "@/lib/storage";
 import { normalizeAccountRules } from "@/lib/account-rules";
 import { isNetRecord } from "@/lib/net-trade-record";
+import { splitAttachments } from "@/lib/takeaways";
 
 export async function GET(request: Request) {
   const user = await requireUser();
@@ -71,7 +72,8 @@ export async function GET(request: Request) {
       db
         .select()
         .from(tradeScreenshots)
-        .where(inArray(tradeScreenshots.tradeId, tradeIds)),
+        .where(and(eq(tradeScreenshots.userId, user.id), inArray(tradeScreenshots.tradeId, tradeIds)))
+        .orderBy(tradeScreenshots.createdAt, tradeScreenshots.id),
     ]);
   }
 
@@ -114,7 +116,7 @@ export async function GET(request: Request) {
     initialRiskUsd: t.initialRiskUsd != null ? Number(t.initialRiskUsd) : null,
     rMultiple: t.rMultiple != null ? Number(t.rMultiple) : null,
     tagIds: tagMap.get(t.id) ?? [],
-    screenshots: screenMap.get(t.id) ?? [],
+    ...splitAttachments(screenMap.get(t.id) ?? []),
   }));
 
   return NextResponse.json({
