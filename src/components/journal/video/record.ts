@@ -20,6 +20,8 @@ import {
   layersAt,
   sampleTimes,
   ease,
+  edgeLevel,
+  type EdgeFades,
   type Clip,
   type MusicPiece,
   type Segment,
@@ -47,6 +49,69 @@ type Options = {
 
 const sampleRate = 48000;
 const audioConfig = { numberOfChannels: 2, sampleRate, bitrate: 192000 };
+
+// Keep one resampler running per edit instead of restarting it at every
+// compressed packet boundary (especially audible with 44.1 -> 48 kHz).
+export async function continuousAudio(
+  context: BaseAudioContext,
+  packets: AsyncIterable<{ buffer: AudioBuffer; timestamp: number }>,
+  offset: number,
+  span: number,
+  signal: AbortSignal,
+) {
+  let joined: AudioBuffer | undefined;
+  let cursor: number | undefined;
+  for await (const { buffer, timestamp } of packets) {
+    signal.throwIfAborted();
+    const rate = buffer.sampleRate;
+    joined ??= context.createBuffer(
+      buffer.numberOfChannels,
+      Math.max(1, Math.round(span * rate)),
+      rate,
+    );
+    if (
+      rate !== joined.sampleRate ||
+      buffer.numberOfChannels !== joined.numberOfChannels
+    )
+      throw new Error("Format audio berubah di tengah klip.");
+    const position = Math.round((timestamp - offset) * rate);
+    // Some containers report times in whole milliseconds. Absorb rounding
+    // jitter, but keep actual gaps and the exact start of a trimmed window.
+    const start: number =
+      cursor !== undefined && Math.abs(position - cursor) <= rate * 0.002
+        ? cursor
+        : position;
+    cursor = start + buffer.length;
+    const from = Math.max(0, -start);
+    const to = Math.min(buffer.length, joined.length - start);
+    if (to <= from) continue;
+    for (let ch = 0; ch < joined.numberOfChannels; ch++) {
+      joined
+        .getChannelData(ch)
+        .set(buffer.getChannelData(ch).subarray(from, to), start + from);
+    }
+  }
+  return joined;
+}
+
+export function applyAudioFades(buffer: AudioBuffer, fades: EdgeFades) {
+  if (fades.target === "video" || !(fades.start || fades.end)) return;
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) =>
+    buffer.getChannelData(i),
+  );
+  const firstEnd = Math.ceil(fades.start * buffer.sampleRate);
+  const lastStart = Math.floor(
+    (fades.duration - fades.end) * buffer.sampleRate,
+  );
+  function apply(from: number, to: number) {
+    for (let i = from; i < to; i++) {
+      const level = edgeLevel(fades, i / buffer.sampleRate, "audio");
+      for (const samples of channels) samples[i] *= level;
+    }
+  }
+  apply(0, Math.min(firstEnd, buffer.length));
+  apply(Math.max(firstEnd, lastStart), buffer.length);
+}
 
 // Decode only the part used in the edit, even for a long source clip.
 async function scheduleAudio(
@@ -115,16 +180,14 @@ async function scheduleAudio(
     if (decoded) {
       if (offset < decoded.duration) play(decoded, at, offset, span);
     } else if (sink) {
-      for await (const { buffer, timestamp, duration } of sink.buffers(
+      const joined = await continuousAudio(
+        ctx,
+        sink.buffers(offset, offset + span),
         offset,
-        offset + span,
-      )) {
-        signal.throwIfAborted();
-        const from = Math.max(timestamp, offset),
-          end = Math.min(timestamp + duration, offset + span);
-        if (end > from)
-          play(buffer, at + from - offset, from - timestamp, end - from);
-      }
+        span,
+        signal,
+      );
+      if (joined) play(joined, at, 0, span);
     }
   };
   if (segments) {
@@ -292,9 +355,8 @@ export async function recordVideo({
         throw new Error("Musik tidak terbaca. Pilih file audio lain.");
       if (original || soundtrack) {
         if (!(await canEncodeAudio("aac", audioConfig))) {
-          const { registerAacEncoder } = await import(
-            "@mediabunny/aac-encoder"
-          );
+          const { registerAacEncoder } =
+            await import("@mediabunny/aac-encoder");
           registerAacEncoder();
         }
         audio = new AudioBufferSource({
@@ -303,6 +365,7 @@ export async function recordVideo({
         });
         output.addAudioTrack(audio);
         mixed = await ctx.startRendering();
+        applyAudioFades(mixed, design.fades);
       }
     }
     signal.throwIfAborted();

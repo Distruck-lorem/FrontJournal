@@ -1,4 +1,10 @@
-import { cropVideo, type Framing, type Transition } from "./timeline";
+import {
+  cropVideo,
+  edgeLevel,
+  type EdgeFades,
+  type Framing,
+  type Transition,
+} from "./timeline";
 import type { VideoSample } from "mediabunny";
 import type { Recap } from "./recap";
 import { alignment, drawPnl, layouts, type PnlStyle } from "./pnl";
@@ -26,6 +32,7 @@ export type Design = {
   introSeconds: number;
   countSeconds: number;
   transition: Transition;
+  fades: EdgeFades;
   startColor: string;
   accent: string;
   shade: number;
@@ -291,6 +298,24 @@ export function entranceMotion(
 }
 
 export function drawFrame(
+  canvas: HTMLCanvasElement,
+  design: Design,
+  seconds: number,
+  layers: VideoLayer[],
+) {
+  const level = edgeLevel(design.fades, seconds, "video");
+  if (level > 0) drawScene(canvas, design, seconds, layers);
+  if (level < 1) {
+    const ctx = canvas.getContext("2d")!;
+    ctx.save();
+    ctx.globalAlpha = 1 - level;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  }
+}
+
+function drawScene(
   canvas: HTMLCanvasElement,
   design: Design,
   seconds: number,

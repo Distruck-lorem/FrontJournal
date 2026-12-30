@@ -38,6 +38,9 @@ import {
   parseDuration,
   snapTime,
   layersAt,
+  followMedia,
+  edgeLevel,
+  type FadeTarget,
   type Clip,
   type Transition,
   musicWindows,
@@ -188,6 +191,9 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
   const [selected, setSelected] = useState(0);
   const [transition, setTransition] = useState<Transition>("fade");
   const [fade, setFade] = useState(0.5);
+  const [fadeIn, setFadeIn] = useState(0);
+  const [fadeOut, setFadeOut] = useState(0);
+  const [fadeTarget, setFadeTarget] = useState<FadeTarget>("both");
   const [manual, setManual] = useState<number | "clips" | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const invalidDuration = draft !== null && parseDuration(draft) === null;
@@ -212,6 +218,16 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       : typeof manual === "number"
         ? manual
         : 8;
+  const fadeLimit = Math.min(5, Math.floor(duration * 5) / 10);
+  const fades = useMemo(
+    () => ({
+      start: Math.min(fadeIn, fadeLimit),
+      end: Math.min(fadeOut, fadeLimit),
+      target: fadeTarget,
+      duration,
+    }),
+    [fadeIn, fadeOut, fadeTarget, fadeLimit, duration],
+  );
   function changeDuration(value: number | "clips") {
     setDraft(null);
     setManual(value);
@@ -298,6 +314,10 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     canvas = useRef<HTMLCanvasElement>(null);
   const elapsed = useRef(0),
     job = useRef<AbortController | null>(null);
+  const reposition = useRef(false);
+  const lastSync = useRef(
+    new WeakMap<HTMLMediaElement, { target: number; adjusted: number }>(),
+  );
   const useClipAudio =
     custom && clipEnabled && clipVolume > 0 && clips.some((c) => !c.muted);
   const useMusic = !!song && songVolume > 0 && windows.length > 0;
@@ -323,6 +343,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
         introSeconds,
         countSeconds,
         transition,
+        fades,
         startColor,
       },
     [
@@ -339,6 +360,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       introSeconds,
       countSeconds,
       transition,
+      fades,
       startColor,
     ],
   );
@@ -591,6 +613,7 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
   }, [songVolume, song, clips]);
 
   function seek(time: number) {
+    reposition.current = true;
     setTrimTime(null);
     elapsed.current = time;
     setClock(time);
@@ -664,21 +687,110 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
     };
   }, [font, ready, recording, result]);
 
-  const pausedTime = playing ? 0 : clock;
-  const hasRecap = !!recap;
-  useEffect(() => {
-    if (!hasRecap || !canvas.current || recording || result || !ready) return;
-    const elements = Array.from(
-      videos.current?.querySelectorAll("video") ?? [],
-    );
-    const audio = useMusic ? music.current : null;
-    let token = 0,
-      last = performance.now(),
-      active = true,
-      tenth = -1;
-    function paint() {
+  // Keep one transport alive during edits. Gain, crop and fade changes should
+  // never cause pause()/play() or a fresh seek on either soundtrack.
+  const updatePreview = useEffectEvent(
+    (delta: number, play: (media: HTMLMediaElement) => void) => {
+      const jump = reposition.current;
+      reposition.current = false;
+      let time = elapsed.current + (jump ? 0 : delta);
+      if (playing && time >= duration) time %= duration;
+      time = Math.min(time, duration);
+      let followed = false;
+      function syncMedia(media: HTMLMediaElement, target: number) {
+        const drift = media.currentTime - target;
+        const now = performance.now();
+        const previous = lastSync.current.get(media);
+        let adjusted = previous?.adjusted ?? -Infinity;
+        const cut =
+          previous && Math.abs(target - previous.target - delta) > 0.025;
+        if (jump || cut || !playing || media.paused || media.ended) {
+          if (Math.abs(drift) > 0.002) {
+            positionMedia(media, target);
+            adjusted = now;
+          }
+        } else if (!media.seeking && media.readyState >= 2) {
+          if (Math.abs(drift) > 0.25 && now - adjusted > 1000) {
+            positionMedia(media, target);
+            adjusted = now;
+          } else if (!followed) {
+            time = Math.min(duration, followMedia(time, drift, delta));
+            followed = true;
+          }
+        }
+        lastSync.current.set(media, { target, adjusted });
+        if (playing && media.paused) play(media);
+      }
+      const audio = music.current;
+      if (audio) {
+        const part =
+          useMusic &&
+          playing &&
+          windows.find((w) => time >= w.at && time < w.at + w.span);
+        if (part) syncMedia(audio, part.offset + time - part.at);
+        else if (!audio.paused) audio.pause();
+      }
+      const frame = Math.min(Math.round(duration * fps) - 1, time * fps);
+      const layers = layersAt(parts, frame);
+      videos.current?.querySelectorAll("video").forEach((video, index) => {
+        const layer = layers.find((x) => x.part.index === index);
+        const clip = clips[index];
+        mixer.current?.level(
+          video,
+          useClipAudio && !clip.muted && playing && layer
+            ? clipVolume * layer.gain
+            : 0,
+        );
+        if (trimTime !== null || !layer) {
+          if (!video.paused) video.pause();
+          const next =
+            trimTime !== null && index === selected ? trimTime : clip.offset;
+          if (
+            (jump || !video.seeking) &&
+            Math.abs(video.currentTime - next) > 0.002
+          )
+            positionMedia(video, next);
+          return;
+        }
+        syncMedia(video, clip.offset + layer.time);
+      });
+      mixer.current?.fade(edgeLevel(fades, time, "audio"));
+      const changed =
+        Math.floor(time * 10) !== Math.floor(elapsed.current * 10);
+      elapsed.current = time;
+      if (changed) setClock(time);
       paintPreview();
-    }
+    },
+  );
+
+  const hasRecap = !!recap;
+  const previewActive = hasRecap && !recording && !result && ready;
+  const pausedTime = playing ? 0 : clock;
+  useEffect(() => {
+    if (!previewActive || playing) return;
+    const container = videos.current;
+    const repaint = () => paintPreview();
+    container?.addEventListener("seeked", repaint, true);
+    updatePreview(0, () => {});
+    return () => container?.removeEventListener("seeked", repaint, true);
+  }, [
+    previewActive,
+    playing,
+    pausedTime,
+    parts,
+    windows,
+    selected,
+    trimTime,
+    fades,
+  ]);
+
+  useEffect(() => {
+    if (!previewActive || !playing) return;
+    let active = true;
+    let token = 0;
+    let last = performance.now();
+    let lastFrame = -1;
+    const start = last;
     function play(media: HTMLMediaElement) {
       void media.play().catch((err) => {
         if (!active || err.name === "AbortError") return;
@@ -688,123 +800,29 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
         );
       });
     }
-    function update(force = false) {
-      if (audio) {
-        const window = windows.find(
-          (w) => elapsed.current >= w.at && elapsed.current < w.at + w.span,
-        );
-        if (!window || !playing) audio.pause();
-        else {
-          const target = window.offset + elapsed.current - window.at;
-          if (
-            force ||
-            audio.paused ||
-            (!audio.seeking && Math.abs(audio.currentTime - target) > 0.075)
-          )
-            positionMedia(audio, target);
-          if (audio.paused) play(audio);
-        }
-      }
-      if (custom) {
-        const frame = Math.min(
-          Math.round(duration * fps) - 1,
-          elapsed.current * fps,
-        );
-        const layers = layersAt(parts, frame);
-        elements.forEach((video, index) => {
-          const layer = layers.find((x) => x.part.index === index);
-          const clip = clips[index];
-          const level =
-            useClipAudio && !clip.muted && playing && layer
-              ? clipVolume * layer.gain
-              : 0;
-          if (layer || !video.paused || force)
-            mixer.current?.level(video, level);
-          if (trimTime !== null || !layer) {
-            if (!video.paused) video.pause();
-            const inactiveTime =
-              trimTime !== null && index === selected ? trimTime : clip.offset;
-            if (
-              (force || !video.seeking) &&
-              Math.abs(video.currentTime - inactiveTime) > 0.001
-            )
-              positionMedia(video, inactiveTime);
-            return;
-          }
-          const target = clip.offset + layer.time;
-          if (
-            force ||
-            (!video.seeking &&
-              (video.currentTime >= clip.end ||
-                Math.abs(video.currentTime - target) > 0.1))
-          )
-            positionMedia(video, target);
-          if (playing && video.paused) play(video);
-        });
-      }
-      paint();
-    }
     function tick(now: number) {
-      const frame = elapsed.current * fps;
-      const transitioning = parts.some(
-        (p) =>
-          p.fadeIn > 0 && frame >= p.start - 2 && frame <= p.start + p.fadeIn,
-      );
-      const interval =
-        transitioning || elapsed.current < introTime + 0.4 ? 15 : 30;
-      if (now - last >= interval) {
-        elapsed.current += (now - last) / 1000;
+      const frame = Math.floor(((now - start) * fps) / 1000);
+      if (frame > lastFrame) {
+        lastFrame = frame;
+        updatePreview(Math.max(0, now - last) / 1000, play);
         last = now;
-        if (elapsed.current >= duration) {
-          elapsed.current = 0;
-        }
-        if (Math.floor(elapsed.current * 10) !== tenth) {
-          tenth = Math.floor(elapsed.current * 10);
-          setClock(elapsed.current);
-        }
-        update();
       }
       token = requestAnimationFrame(tick);
     }
-    elements.forEach((v) => {
-      v.addEventListener("seeked", paint);
-      v.addEventListener("loadeddata", paint);
-    });
-    update(true);
-    if (playing) {
-      token = requestAnimationFrame(tick);
-    }
+    updatePreview(0, play);
+    token = requestAnimationFrame(tick);
+    const container = videos.current;
     return () => {
       active = false;
       cancelAnimationFrame(token);
-      elements.forEach((v) => {
-        v.removeEventListener("seeked", paint);
-        v.removeEventListener("loadeddata", paint);
-        v.pause();
-      });
-      audio?.pause();
+      container?.querySelectorAll("video").forEach((v) => v.pause());
     };
-  }, [
-    hasRecap,
-    custom,
-    parts,
-    clips,
-    clipVolume,
-    useClipAudio,
-    selected,
-    trimTime,
-    pausedTime,
-    introTime,
-    duration,
-    useMusic,
-    songLength,
-    windows,
-    ready,
-    playing,
-    recording,
-    result,
-  ]);
-
+  }, [previewActive, playing]);
+  useEffect(() => {
+    const audio = music.current;
+    if (!playing || !previewActive || !audio) return;
+    return () => audio.pause();
+  }, [previewActive, playing, song]);
   async function exportClip() {
     const target = canvas.current;
     if (!target || !design || !ready || job.current || extraction.current)
@@ -1288,6 +1306,66 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
                         tab tetap terbuka.
                       </p>
                     )}
+                  </section>
+                  <section
+                    className="fv-timing fv-fades"
+                    aria-label="Fade awal dan akhir"
+                  >
+                    <div className="fv-intro">
+                      <h3>Fade awal & akhir</h3>
+                      <select
+                        aria-label="Terapkan fade pada"
+                        value={fadeTarget}
+                        onChange={(event) =>
+                          setFadeTarget(event.target.value as FadeTarget)
+                        }
+                      >
+                        <option value="both">Video + audio</option>
+                        <option value="video">Video saja</option>
+                        <option value="audio">Audio saja</option>
+                      </select>
+                    </div>
+                    {(
+                      [
+                        ["Fade in", fades.start, setFadeIn],
+                        ["Fade out", fades.end, setFadeOut],
+                      ] as const
+                    ).map(([name, seconds, change]) => (
+                      <label key={name}>
+                        {name}
+                        <input
+                          type="range"
+                          aria-label={name}
+                          min={0}
+                          max={fadeLimit}
+                          step={0.1}
+                          value={seconds}
+                          aria-valuetext={
+                            seconds ? seconds.toFixed(1) + " detik" : "Mati"
+                          }
+                          onChange={(event) =>
+                            change(event.target.valueAsNumber)
+                          }
+                        />
+                        <output>
+                          {seconds ? seconds.toFixed(1) + " dtk" : "Mati"}
+                        </output>
+                      </label>
+                    ))}
+                    <div className="fv-row">
+                      <button type="button" onClick={replay} disabled={!ready}>
+                        <Play size={12} /> Coba awal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          playFrom(Math.max(0, duration - fades.end - 1))
+                        }
+                        disabled={!ready}
+                      >
+                        <Play size={12} /> Coba akhir
+                      </button>
+                    </div>
                   </section>
                   <h3>Gaya angka P&L</h3>
                   <div

@@ -108,6 +108,35 @@ export function ease(t: number) {
   const x = Math.min(1, Math.max(0, t));
   return x * x * (3 - 2 * x);
 }
+
+export type FadeTarget = "both" | "video" | "audio";
+export type EdgeFades = {
+  start: number;
+  end: number;
+  duration: number;
+  target: FadeTarget;
+};
+
+// The last video frame starts one frame before the end of the audio track.
+export function edgeLevel(
+  fades: EdgeFades,
+  t: number,
+  track: "video" | "audio",
+) {
+  if (fades.target !== "both" && fades.target !== track) return 1;
+  const remaining = fades.duration - t - (track === "video" ? 1 / fps : 0);
+  return Math.min(
+    fades.start ? ease(t / fades.start) : 1,
+    fades.end ? ease(remaining / fades.end) : 1,
+  );
+}
+
+// Follow the playing source gently instead of jumping the audio to match
+// a delayed animation frame. Never pull the playhead across a cut or seek.
+export function followMedia(time: number, drift: number, delta: number) {
+  if (Math.abs(drift) > 0.25 || Math.abs(drift) < 0.012) return time;
+  return time + clamp(drift * 0.12, -delta * 0.12, delta * 0.12);
+}
 export function layersAt(parts: Segment[], frame: number) {
   return parts
     .filter((p) => p.start <= frame && frame < p.stop)

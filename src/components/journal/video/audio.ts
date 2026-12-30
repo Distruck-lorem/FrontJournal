@@ -1,9 +1,13 @@
 // Monitoring is live. The MP4 renderer mixes the same levels on its own timeline.
 export function createMixer() {
-  const context = new AudioContext();
+  const context = new AudioContext({ latencyHint: "playback" });
+  const master = context.createGain();
+  master.connect(context.destination);
+  let lastLevel = 1;
   function channel() {
     const gain = context.createGain();
-    gain.connect(context.destination);
+    gain.connect(master);
+    let lastPercent = 100;
     let source: MediaElementAudioSourceNode | undefined;
     return {
       attach(element: HTMLMediaElement | null) {
@@ -15,6 +19,8 @@ export function createMixer() {
         source?.connect(gain);
       },
       volume(percent: number) {
+        if (lastPercent === percent) return;
+        lastPercent = percent;
         gain.gain.setTargetAtTime(percent / 100, context.currentTime, 0.008);
       },
     };
@@ -38,6 +44,11 @@ export function createMixer() {
   }
   return {
     sync,
+    fade(level: number) {
+      if (level === lastLevel) return;
+      lastLevel = level;
+      master.gain.setTargetAtTime(level, context.currentTime, 0.006);
+    },
     level(video: HTMLVideoElement, percent: number) {
       clips.get(video)?.volume(percent);
     },
