@@ -2,7 +2,13 @@ import type { JournalTrade } from "@/types/journal";
 
 type Row = Pick<
   JournalTrade,
-  "id" | "accountId" | "externalHash" | "netPnl" | "status"
+  | "id"
+  | "accountId"
+  | "externalHash"
+  | "importGroupId"
+  | "importOrder"
+  | "netPnl"
+  | "status"
 >;
 
 export function groupMarket(
@@ -18,6 +24,11 @@ export function groupMarket(
 }
 
 function submission(t: Row) {
+  if (t.importGroupId)
+    return {
+      key: JSON.stringify([t.accountId, "csv", t.importGroupId]),
+      order: t.importOrder ?? 0,
+    };
   const match = t.externalHash?.match(/^multi:([^:]+):(\d+)$/);
   return match
     ? { key: JSON.stringify([t.accountId, match[1]]), order: Number(match[2]) }

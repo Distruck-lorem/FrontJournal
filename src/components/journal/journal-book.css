@@ -58,7 +58,6 @@
   padding: 0 3px 16px;
 }
 .jb-nav button,
-.jb-nav select,
 .jb-tools button {
   display: inline-flex;
   align-items: center;
@@ -69,17 +68,6 @@
   min-height: 36px;
   padding: 6px 9px;
   gap: 5px;
-}
-.jb-nav select {
-  min-width: 0;
-  max-width: min(450px, 100% - 104px);
-  font-weight: 520;
-  text-overflow: ellipsis;
-  font-size: 13px;
-}
-.jb-nav select option {
-  background: var(--jb-page);
-  color: var(--jb-ink);
 }
 .jb-day {
   margin-left: auto;
@@ -496,10 +484,6 @@
   }
   .jb-spread:after {
     display: none;
-  }
-  .jb-nav select {
-    flex: 1;
-    max-width: none;
   }
   .jb-cover {
     padding: 7px 7px 14px;

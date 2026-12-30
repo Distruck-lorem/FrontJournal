@@ -3,6 +3,7 @@ import {
   uuid,
   text,
   numeric,
+  integer,
   timestamp,
   boolean,
   jsonb,
@@ -109,6 +110,8 @@ export const trades = pgTable(
     importantTakeaway: boolean("important_takeaway").notNull().default(false),
     takeawayNote: text("takeaway_note"),
     externalHash: text("external_hash"),
+    importGroupId: uuid("import_group_id"),
+    importOrder: integer("import_order"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [

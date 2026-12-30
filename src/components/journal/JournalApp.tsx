@@ -1306,6 +1306,7 @@ function Workspace({
 
             {activeTab === "trades" && (
               <TradesTab
+                onRefresh={fetchJournal}
                 onVideo={setVideoTrades}
                 trades={visibleTrades}
                 accounts={data.accounts}

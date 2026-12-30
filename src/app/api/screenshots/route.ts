@@ -6,12 +6,12 @@ import { db, trades, tradeScreenshots } from "@/db";
 import { requireUser } from "@/lib/auth/server";
 import { z } from "zod";
 import {
-  deleteScreenshotObject,
   downloadScreenshotObject,
   getScreenshotPresignedUrl,
   isObjectStorageConfigured,
   uploadScreenshotObject,
 } from "@/lib/storage";
+import { removeUnusedScreenshot } from "@/lib/remove-unused-screenshot";
 
 const ALLOWED_TYPES = new Set([
   "image/png",
@@ -170,12 +170,12 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  await deleteScreenshotObject(existing.storageKey);
   await db
     .delete(tradeScreenshots)
     .where(
       and(eq(tradeScreenshots.id, id), eq(tradeScreenshots.userId, user.id)),
     );
 
+  await removeUnusedScreenshot(existing.storageKey);
   return NextResponse.json({ ok: true });
 }

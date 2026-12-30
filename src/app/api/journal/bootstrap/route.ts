@@ -77,11 +77,14 @@ export async function GET(request: Request) {
     ]);
   }
 
+  // Each entry in a CSV group can reference the same screenshot.
+  const urls = new Map<string, Promise<string | null>>();
   const screenshotsWithUrls = await Promise.all(
-    screenshotRows.map(async (s) => ({
-      ...s,
-      url: await getScreenshotPresignedUrl(s.storageKey),
-    }))
+    screenshotRows.map(async (s) => {
+      const url = urls.get(s.storageKey) ?? getScreenshotPresignedUrl(s.storageKey);
+      urls.set(s.storageKey, url);
+      return { ...s, url: await url };
+    })
   );
 
   const tagMap = new Map<string, string[]>();

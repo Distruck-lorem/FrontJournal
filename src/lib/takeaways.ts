@@ -44,7 +44,9 @@ export function groupTakeaways(trades: JournalTrade[]) {
     .filter((t) => t.importantTakeaway)
     .sort((a, b) => Date.parse(b.entryTime) - Date.parse(a.entryTime));
   for (const trade of marked) {
-    const batch = trade.externalHash?.match(/^multi:([^:]+):\d+$/)?.[1];
+    const batch = trade.importGroupId
+      ? "csv:" + trade.importGroupId
+      : trade.externalHash?.match(/^multi:([^:]+):\d+$/)?.[1];
     const key = batch
       ? JSON.stringify([batch, trade.accountId, takeawayText(trade)])
       : trade.id;

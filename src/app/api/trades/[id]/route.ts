@@ -15,7 +15,7 @@ import {
   classifyNySession,
   type TradeDirection,
 } from "@/lib/futures-math";
-import { deleteScreenshotObject } from "@/lib/storage";
+import { removeUnusedScreenshot } from "@/lib/remove-unused-screenshot";
 
 export async function PATCH(
   request: Request,
@@ -201,11 +201,10 @@ export async function DELETE(
       and(eq(tradeScreenshots.tradeId, id), eq(tradeScreenshots.userId, user.id))
     );
 
-  await Promise.all(screens.map((s) => deleteScreenshotObject(s.storageKey)));
-
   await db
     .delete(trades)
     .where(and(eq(trades.id, id), eq(trades.userId, user.id)));
 
+  await Promise.all(screens.map((s) => removeUnusedScreenshot(s.storageKey)));
   return NextResponse.json({ ok: true });
 }

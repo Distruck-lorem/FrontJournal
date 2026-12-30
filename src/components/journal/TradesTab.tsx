@@ -31,6 +31,7 @@ import { formatNyTime, formatPoints, formatR, formatUsd } from "./formatters";
 import { LiquidSelect } from "@/components/ui/LiquidSelect";
 
 interface TradesTabProps {
+  onRefresh: () => Promise<void>;
   scope: ScopeControl;
   trades: JournalTrade[];
   accounts?: JournalAccount[];
@@ -85,6 +86,7 @@ function formatChapterDate(dateKey: string): string {
 }
 
 export function TradesTab({
+  onRefresh,
   trades,
   accounts = [],
   scope,
@@ -456,6 +458,8 @@ export function TradesTab({
           </div>
         ) : (
           <JournalBook
+            onRefresh={onRefresh}
+            accounts={accounts}
             pages={pages}
             actions={actions}
             badge={renderAccountBadge}

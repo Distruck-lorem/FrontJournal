@@ -82,6 +82,8 @@ export interface JournalTrade {
   takeawayNote?: string | null;
   takeawayPhotos?: JournalScreenshot[];
   externalHash?: string | null;
+  importGroupId?: string | null;
+  importOrder?: number | null;
   tagIds: string[];
   screenshots: JournalScreenshot[];
 }

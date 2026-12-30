@@ -17,6 +17,32 @@ const b = {
   netPnl: 120.35,
 };
 describe("Journal presentation", () => {
+  it("orders selected CSV entries without merging accounts or other groups", () => {
+    const rows = [a, b].map((row, i) => ({
+      ...row,
+      importGroupId: "csv-group",
+      importOrder: i + 1,
+      externalHash: "fills_imp_abcde12345abcdef_" + i,
+      importantTakeaway: true,
+      takeawayNote: "Shared lesson",
+      entryTime: "2026-12-30T11:02:00.000Z",
+    }));
+    const grouped = journalGroups([
+      rows[1],
+      rows[0],
+      { ...rows[0], accountId: "two" },
+      { ...rows[1], importGroupId: "other" },
+    ]);
+    expect(grouped).toHaveLength(3);
+    expect(grouped[0]).toMatchObject({
+      entries: rows,
+      numbers: [1, 2],
+      net: 53.03,
+      wins: 1,
+      losses: 1,
+    });
+    expect(groupTakeaways(rows as JournalTrade[])).toHaveLength(1);
+  });
   it("labels mixed entries without splitting the setup", () => {
     const mixed = journalGroups([
       { ...a, symbol: "MNQ", direction: "LONG" as const },

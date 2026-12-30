@@ -18,6 +18,8 @@ import {
 import { formatNyTime, formatUsd } from "./formatters";
 import { fillZones, newFills, type FillZone } from "@/lib/account-fills";
 import { LiquidSelect } from "@/components/ui/LiquidSelect";
+import { ImportGroupDialog } from "./ImportGroupDialog";
+import { MAX_MULTI_TRADES } from "@/lib/multi-trade";
 
 const SAMPLE_TRADOVATE_CSV = `symbol,qty,buyPrice,sellPrice,boughtTimestamp,soldTimestamp,fees
 MNQZ6,4,21420.25,21445.25,2026-12-09T14:35:00Z,2026-12-09T14:52:00Z,4.96
@@ -48,6 +50,7 @@ export function ImportAccountsTab(
   const [csvText, setCsvText] = useState("");
   const [zone, setZone] = useState<FillZone>("WIB");
   const [excluded, setExcluded] = useState<string[]>([]);
+  const [grouping, setGrouping] = useState(false);
   const [customMap, setCustomMap] = useState<CustomColumnMapping>({
     symbolCol: "Symbol",
     directionCol: "Side",
@@ -76,11 +79,12 @@ export function ImportAccountsTab(
   const isFills = parsedPreview?.detectedPreset === "ACCOUNT_FILLS";
   const available = useMemo(() => {
     const items = parsedPreview?.trades ?? [];
-    return isFills ? newFills(items, props.trades, targetAccountId) : items;
+    if (isFills) return newFills(items, props.trades, targetAccountId);
+    const known = new Set(props.trades.map((t) => t.externalHash));
+    return items.filter((t) => !known.has(t.externalHash));
   }, [parsedPreview, props.trades, targetAccountId, isFills]);
-  const selected = isFills
-    ? available.filter((t) => !excluded.includes(t.externalHash))
-    : available;
+  const excludedHashes = new Set(excluded);
+  const selected = available.filter((t) => !excludedHashes.has(t.externalHash));
   const duplicateCount = (parsedPreview?.trades.length ?? 0) - available.length;
   function updateCsv(text: string) {
     setCsvText(text);
@@ -364,69 +368,123 @@ export function ImportAccountsTab(
                       {error}
                     </p>
                   ))}
-                  {duplicateCount > 0 && (
-                    <p className="text-xs text-[var(--ink-secondary)]">
-                      {duplicateCount} trade sudah tercatat di akun ini dan
-                      dilewati.
-                    </p>
-                  )}
-                  {available.length > 0 && (
-                    <>
-                      <div className="flex flex-wrap justify-between items-center gap-2 border-y border-[var(--glass-border-subtle)] py-3 text-xs">
-                        <span>
-                          {selected.length} dipilih · Biaya{" "}
-                          {formatUsd(
-                            selected.reduce((sum, t) => sum + t.commissions, 0),
-                          )}
-                        </span>
-                        <strong className="fj-net-amount text-base">
-                          Net{" "}
-                          {formatUsd(
-                            selected.reduce((sum, t) => sum + t.netPnl, 0),
-                            true,
-                          )}
-                        </strong>
-                      </div>
-                      <div className="max-h-72 overflow-auto divide-y divide-[var(--glass-border-subtle)] text-xs tabular-nums">
-                        {available.map((t) => (
-                          <label
-                            key={t.externalHash}
-                            className="flex items-center gap-3 py-2.5 cursor-pointer"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={!excluded.includes(t.externalHash)}
-                              onChange={(e) =>
-                                setExcluded(
-                                  e.target.checked
-                                    ? excluded.filter(
-                                        (id) => id !== t.externalHash,
-                                      )
-                                    : [...excluded, t.externalHash],
-                                )
-                              }
-                            />
-                            <span className="flex flex-1 flex-wrap items-center gap-x-4 gap-y-1">
-                              <b>
-                                {t.symbol} · {t.direction} ×{t.contracts}
-                              </b>
-                              <span>
-                                {t.entryPrice} → {t.exitPrice}
-                              </span>
-                              <span className="text-[var(--ink-secondary)]">
-                                {formatNyTime(t.entryTime)} →{" "}
-                                {formatNyTime(t.exitTime!)} ET
-                              </span>
-                            </span>
-                            <strong className="fj-net-amount">
-                              {formatUsd(t.netPnl, true)}
-                            </strong>
-                          </label>
-                        ))}
-                      </div>
-                    </>
-                  )}
                 </>
+              )}
+              {duplicateCount > 0 && (
+                <p className="text-xs text-[var(--ink-secondary)]">
+                  {duplicateCount} trade sudah tercatat dan dilewati.
+                </p>
+              )}
+              {available.length > 0 && (
+                <>
+                  <div className="flex flex-wrap justify-between items-center gap-2 border-y border-[var(--glass-border-subtle)] py-3 text-xs">
+                    <button
+                      type="button"
+                      className="liquid-pill px-3 py-1.5 rounded-full cursor-pointer"
+                      onClick={() =>
+                        setExcluded(
+                          selected.length
+                            ? available.map((t) => t.externalHash)
+                            : [],
+                        )
+                      }
+                    >
+                      {selected.length ? "Kosongkan pilihan" : "Pilih semua"}
+                    </button>
+                    <span>
+                      {selected.length} dipilih · Biaya{" "}
+                      {formatUsd(
+                        selected.reduce((sum, t) => sum + t.commissions, 0),
+                      )}
+                    </span>
+                    <strong className="fj-net-amount text-base">
+                      Net{" "}
+                      {formatUsd(
+                        selected.reduce((sum, t) => sum + t.netPnl, 0),
+                        true,
+                      )}
+                    </strong>
+                  </div>
+                  <div className="max-h-72 overflow-auto divide-y divide-[var(--glass-border-subtle)] text-xs tabular-nums">
+                    {available.map((t) => (
+                      <label
+                        key={t.externalHash}
+                        className="flex items-center gap-3 py-2.5 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={!excludedHashes.has(t.externalHash)}
+                          onChange={(e) =>
+                            setExcluded(
+                              e.target.checked
+                                ? excluded.filter((id) => id !== t.externalHash)
+                                : [...excluded, t.externalHash],
+                            )
+                          }
+                        />
+                        <span className="flex flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+                          <b>
+                            {t.symbol} · {t.direction} ×{t.contracts}
+                          </b>
+                          <span>
+                            {t.entryPrice} → {t.exitPrice}
+                          </span>
+                          <span className="text-[var(--ink-secondary)]">
+                            {formatNyTime(t.entryTime)}
+                            {t.exitTime && " → " + formatNyTime(t.exitTime)} ET
+                          </span>
+                        </span>
+                        <strong className="fj-net-amount">
+                          {formatUsd(t.netPnl, true)}
+                        </strong>
+                      </label>
+                    ))}
+                  </div>
+                </>
+              )}
+              {available.length > 1 && (
+                <div className="ig-bar">
+                  <span>
+                    {!targetAccountId
+                      ? "Pilih akun tujuan dahulu."
+                      : selected.length > MAX_MULTI_TRADES
+                        ? `Pilih maksimal ${MAX_MULTI_TRADES} entry untuk satu grup.`
+                        : "Pilih minimal 2 trade untuk memakai satu alasan dan screenshot."}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={
+                      !targetAccountId ||
+                      importing ||
+                      selected.length < 2 ||
+                      selected.length > MAX_MULTI_TRADES
+                    }
+                    onClick={() => setGrouping(true)}
+                  >
+                    Gabungkan jadi Multi Trade
+                  </button>
+                </div>
+              )}
+              {grouping && (
+                <ImportGroupDialog
+                  mode="new"
+                  rows={selected}
+                  accountId={targetAccountId}
+                  name={
+                    accounts.find((a) => a.id === targetAccountId)?.name ?? ""
+                  }
+                  close={() => setGrouping(false)}
+                  saved={async () => {
+                    const count = selected.length;
+                    setGrouping(false);
+                    setExcluded(available.map((t) => t.externalHash));
+                    if (available.length === count) setCsvText("");
+                    setImportFeedback(
+                      `${count} entry tersimpan dalam satu Multi Trade.`,
+                    );
+                    await onRefresh(targetAccountId);
+                  }}
+                />
               )}
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-[var(--ink-secondary)]">
@@ -453,31 +511,6 @@ export function ImportAccountsTab(
                   Simpan {selected.length} Trade ke Cloud
                 </button>
               </div>
-
-              {!isFills && parsedPreview.trades.length > 0 && (
-                <div className="max-h-48 overflow-y-auto text-xs font-mono tabular-nums divide-y divide-[var(--glass-border-subtle)]">
-                  {parsedPreview.trades.slice(0, 12).map((t) => (
-                    <div
-                      key={t.externalHash}
-                      className="py-2 flex items-center justify-between"
-                    >
-                      <span className="text-[var(--ink-primary)]">
-                        <strong>{t.symbol}</strong> {t.direction} ×{t.contracts}{" "}
-                        ({t.entryPrice} → {t.exitPrice})
-                      </span>
-                      <span
-                        className="font-bold"
-                        style={{
-                          color:
-                            t.netPnl >= 0 ? "var(--pnl-pos)" : "var(--pnl-neg)",
-                        }}
-                      >
-                        {formatUsd(t.netPnl, true)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           )}
 

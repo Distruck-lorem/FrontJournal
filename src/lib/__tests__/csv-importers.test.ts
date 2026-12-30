@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parseBrokerCsv } from "../csv-importers";
 import { newFills } from "../account-fills";
+import {
+  canGroupImport,
+  importGroupSchema,
+  sharedNotes,
+} from "../import-group";
+import { isNetRecord } from "../net-trade-record";
 import type { JournalTrade } from "@/types/journal";
 
 describe("Account Fills", () => {
@@ -11,6 +17,63 @@ describe("Account Fills", () => {
     ].join("\r\n");
   const buy = "06:02 PM|MNQH7,Buy,2,20000,$1.24,'-$1.24";
   const sell = "06:04 PM|MNQH7,Sell,2,20010,$1.24,'+$38.76";
+  it("keeps mixed CSV entries editable and detectable on reimport", () => {
+    const { trades } = parseBrokerCsv(
+      csv(
+        buy,
+        sell,
+        "06:06 PM|MNQH7,Sell,5,20010,$3.10,'-$3.10",
+        "06:07 PM|MNQH7,Buy,5,20020,$3.10,'-$103.10",
+      ),
+    );
+    const accountId = crypto.randomUUID();
+    const payload = {
+      accountId,
+      mode: "new",
+      stages: ["ENTRY"],
+      notes: " Setup ",
+      trades,
+    };
+    const group = importGroupSchema.parse(payload);
+    expect(group.notes).toBe("Setup");
+    expect(trades.map((t) => t.netPnl)).toEqual([37.52, -106.2]);
+    expect(trades.every(canGroupImport)).toBe(true);
+    const history = trades.map((t) => ({
+      ...t,
+      accountId,
+      importGroupId: "group",
+    })) as JournalTrade[];
+    expect(history.some(canGroupImport)).toBe(false);
+    expect(isNetRecord(history[0].externalHash ?? null)).toBe(false);
+    expect(newFills(trades, history, accountId)).toEqual([]);
+    expect(
+      importGroupSchema.safeParse({
+        ...payload,
+        trades: [trades[0], trades[0]],
+      }).success,
+    ).toBe(false);
+  });
+  it("accepts 2–20 distinct existing IDs and preserves older notes", () => {
+    const parse = (ids: string[]) =>
+      importGroupSchema.safeParse({
+        accountId: crypto.randomUUID(),
+        mode: "existing",
+        notes: "",
+        stages: [],
+        ids,
+      }).success;
+    const ids = Array.from({ length: 21 }, () => crypto.randomUUID());
+    expect(parse(ids.slice(0, 2))).toBe(true);
+    expect(parse(ids.slice(0, 20))).toBe(true);
+    expect(parse(ids.slice(0, 1))).toBe(false);
+    expect(parse([ids[0], ids[0]])).toBe(false);
+    expect(parse(ids)).toBe(false);
+    expect(canGroupImport({ externalHash: "multi:batch:01" })).toBe(false);
+    expect(canGroupImport({ externalHash: "imp_0123456789abcdef" })).toBe(true);
+    expect(sharedNotes("old", "reason")).toBe("reason\n\nold");
+    expect(sharedNotes("old", "")).toBe("old");
+    expect(sharedNotes("old", "old")).toBe("old");
+  });
   it("reverses same-minute ties, combines partial fills and counts each fee once", () => {
     const file = csv(
       "06:04 PM|MNQH7,Buy,5,20005,$3.10,'+$44.90",
