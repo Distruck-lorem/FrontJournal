@@ -291,7 +291,9 @@ export function VideoEditor({ trades, accounts, onClose }: Props) {
       paintPreview();
     }
     function tick(now: number) {
-      if (now - last < 30) {
+      // Use the display cadence for the intro and ease back to 30 fps afterward.
+      const minInterval = elapsed.current < introDuration + 0.4 ? 15 : 30;
+      if (now - last < minInterval) {
         token = requestAnimationFrame(tick);
         return;
       }

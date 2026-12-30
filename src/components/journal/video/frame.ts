@@ -97,11 +97,39 @@ function smooth(v: number) {
   return x * x * (3 - 2 * x);
 }
 
-function matrixIntro(c: Context, design: Design, seconds: number) {
+// Keep a single logo and wordmark on screen as the stack becomes the header.
+// The two move sideways before the gap between their baselines closes.
+export function introMotion(seconds: number, top: number, enabled: boolean) {
+  const t = enabled ? seconds / introDuration : 1;
+  const enter = smooth(t / 0.26);
+  const travel = smooth((t - 0.24) / 0.76);
+  const spread = smooth((t - 0.26) / 0.5);
+  const stack = 1 - smooth((t - 0.54) / 0.46);
+  const center = top * travel + 10 * (1 - enter);
+  const elapsed = seconds - (enabled ? introDuration : 0);
+  return {
+    logoX: -74 * spread,
+    logoY: center - 18 * stack,
+    logoScale: 0.8 + (1.98 + 0.43 * enter) * (1 - travel),
+    wordX: 20 * spread,
+    wordY: center + 55 * stack,
+    wordScale: 1 + (5 / 21) * (1 - travel),
+    opacity: 0.3 + 0.7 * enter,
+    backdrop: 1 - smooth((t - 0.42) / 0.58),
+    reveal: smooth((elapsed + 0.15) / 0.34),
+    detail: smooth((elapsed + 0.04) / 0.36),
+  };
+}
+
+function matrixIntro(
+  c: Context,
+  design: Design,
+  seconds: number,
+  fade: number,
+) {
   const { width: w, height: h } = c.canvas;
   const unit = Math.min(w, h) / 720;
   const t = seconds / introDuration;
-  const fade = 1 - smooth((t - 0.63) / 0.37);
   c.save();
   c.globalAlpha = fade;
   c.fillStyle = "#030508";
@@ -115,14 +143,6 @@ function matrixIntro(c: Context, design: Design, seconds: number) {
   halo.addColorStop(1, "#03050800");
   c.fillStyle = halo;
   c.fillRect(-250, -250, 500, 500);
-  const pop = 1 - (1 - Math.min(t * 2.6, 1)) ** 3;
-  c.shadowColor = design.accent + "66";
-  c.shadowBlur = 30;
-  logo(c, 0, -18, 2.45 + pop * 0.76, design);
-  c.fillStyle = "#fff";
-  c.textAlign = "center";
-  c.font = "600 26px FJGeist, Arial, sans-serif";
-  c.fillText("FrontJournal", 0, 73 - pop * 9);
   c.restore();
 }
 
@@ -193,18 +213,15 @@ export function drawFrame(
   const { layout, recap, caption } = design;
   const unit = Math.min(w, h) / 720;
   const time = Math.max(0, seconds - (design.intro ? introDuration : 0));
-  const intro = design.intro && seconds < introDuration;
-  if (intro && seconds < introDuration * 0.63) {
-    matrixIntro(c, design, seconds);
-    return;
-  }
-  background(c, design, seconds, video);
   const { x, y, top, scale } = placement(
     w / unit,
     h / unit,
     layout,
     design.position,
   );
+  const motion = introMotion(seconds, top, design.intro);
+  if (motion.backdrop < 1) background(c, design, seconds, video);
+  if (motion.backdrop > 0) matrixIntro(c, design, seconds, motion.backdrop);
   c.save();
   c.translate(w / 2, h / 2);
   c.scale(unit, unit);
@@ -224,16 +241,30 @@ export function drawFrame(
   }
   c.shadowColor = "#000a";
   c.shadowBlur = 14;
-  logo(c, -62, top, 0.8, design);
   c.save();
-  c.translate(19, 0);
-  line("FrontJournal", top, 21, 650, "#fff");
+  c.globalAlpha = motion.opacity;
+  c.shadowColor =
+    design.accent +
+    Math.round(motion.backdrop * 85)
+      .toString(16)
+      .padStart(2, "0");
+  c.shadowBlur = 14 + 16 * motion.backdrop;
+  logo(c, motion.logoX, motion.logoY, motion.logoScale, design);
+  c.translate(motion.wordX, motion.wordY);
+  c.scale(motion.wordScale, motion.wordScale);
+  line("FrontJournal", 0, 21, 650, "#fff");
   c.restore();
-  if (caption) line(caption, -top, 24, 550, "#fff", 600);
-
-  const reveal = 1 - Math.pow(1 - Math.min(1, time / 0.55), 3);
-  c.translate(x, y + 14 * (1 - reveal));
-  c.scale(scale, scale);
+  if (!motion.reveal) {
+    c.restore();
+    return;
+  }
+  c.globalAlpha = motion.detail;
+  if (caption)
+    line(caption, -top + 8 * (1 - motion.detail), 24, 550, "#fff", 600);
+  c.globalAlpha = motion.reveal;
+  c.translate(x, y + 22 * (1 - motion.reveal));
+  const zoom = scale * (0.98 + 0.02 * motion.reveal);
+  c.scale(zoom, zoom);
   c.textAlign = layout.align;
   const left =
     layout.align === "right" ? -556 : layout.align === "left" ? 0 : -310;
@@ -249,7 +280,7 @@ export function drawFrame(
     c.fill();
     c.shadowBlur = 0;
     c.strokeStyle = paint;
-    c.globalAlpha = 0.58;
+    c.globalAlpha *= 0.58;
     c.lineWidth = 1.6;
     c.stroke();
     c.restore();
@@ -262,7 +293,6 @@ export function drawFrame(
     c.fillStyle = paint;
     c.fillRect(-210, 13, 420, 2);
   }
-  c.globalAlpha = 0.78 + 0.22 * reveal;
   line(recap.kind + "   /   NET P&L", -119, 21, 650, "#edf5ff");
   const { amount, progress } = animatedResult(recap, time);
   const max = layout.id === "card" ? 556 : right - left;
@@ -276,6 +306,8 @@ export function drawFrame(
         : -amountWidth / 2;
   const ink = gradient(c, design, amountX, amountX + amountWidth);
   line(amount, -48, layout.size, 750, ink, max);
+  c.globalAlpha = motion.detail;
+  c.translate(0, 9 * (1 - motion.detail));
   line(recap.detail, 47, 23, 600, "#fff", max);
   line(recap.period, 84, 20, 450, "#e3e8f2", max);
   if (hasCurve) {
@@ -310,5 +342,4 @@ export function drawFrame(
     c.stroke();
   }
   c.restore();
-  if (intro) matrixIntro(c, design, seconds);
 }

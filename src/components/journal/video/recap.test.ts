@@ -1,4 +1,10 @@
-import { formats, layouts, placement } from "./frame";
+import {
+  formats,
+  layouts,
+  placement,
+  introDuration,
+  introMotion,
+} from "./frame";
 import { describe, expect, it } from "vitest";
 import { animatedResult, videoRecap, videoSources } from "./recap";
 const row = {
@@ -108,6 +114,40 @@ describe("Video templates", () => {
           expect(end).toBeLessThan(w / 2 - 25);
         }
       }
+    },
+  );
+});
+
+describe("Matrix-to-header transition", () => {
+  it.each([-521, -293])(
+    "keeps one continuous upward wordmark at header height %s",
+    (top) => {
+      const frames = Array.from({ length: 91 }, (_, i) =>
+        introMotion(i / 100, top, true),
+      );
+      for (let i = 1; i < frames.length; i++) {
+        const a = frames[i - 1],
+          b = frames[i];
+        expect(b.wordY).toBeLessThanOrEqual(a.wordY);
+        expect(a.wordY - b.wordY).toBeLessThan(16);
+        if (i > 24) expect(b.opacity).toBe(1);
+        // The mark must clear the word before both settle on the same baseline.
+        if (b.wordY - b.logoY < 32)
+          expect(b.wordX - b.logoX).toBeGreaterThan(90);
+      }
+      const header = introMotion(introDuration, top, true);
+      expect(header).toMatchObject({
+        wordY: top,
+        logoY: top,
+        wordScale: 1,
+        backdrop: 0,
+        opacity: 1,
+      });
+      expect(introMotion(0, top, false)).toEqual(header);
+      expect(introMotion(1.3, top, true)).toMatchObject({
+        reveal: 1,
+        detail: 1,
+      });
     },
   );
 });
